@@ -69,7 +69,8 @@ class MasterApp:
         self.last_poll = None  # (p, vals) of the latest successful register-grid poll
         # monitoring: trend buffer, alarm engine, multi-device poller (all used on the Tk thread only)
         self.trend_buf = mon.TrendBuffer()
-        self.trend_cfg = {"source": "", "series": [], "window": "10 min", "ymode": "Shared"}
+        self.trend_cfg = {"source": "", "series": [], "window": "10 min", "ymode": "Shared", "keep": mon.TREND_KEEP[0],
+                          "ymin": "", "ymax": ""}
         self.alarms = mon.AlarmEngine()
         self.alarm_beep = tk.BooleanVar(value=bool(self.cfg["alerts"].get("beep")))
         self.trend_win = self.alerts_win = self.devices_win = self.log_dlg = None
@@ -1616,7 +1617,7 @@ class MasterApp:
         pts = {k: (k, lab, u) for k, lab, u in self.source_points(source)}
         specs = [pts[k] for k in keys if k in pts][:mon.MAX_SERIES]
         if source != self.trend_cfg["source"]:
-            self.trend_buf = mon.TrendBuffer()
+            self.trend_buf = mon.TrendBuffer(self.trend_cfg["keep"])
         self.trend_cfg["source"] = source
         self.trend_cfg["series"] = [s[0] for s in specs]
         self.trend_buf.set_series(specs)
@@ -2503,6 +2504,8 @@ class MasterApp:
             self.set_busmap(ws["busmap"], save=False)
         tr = ws["trend"]
         self.trend_cfg["window"], self.trend_cfg["ymode"] = tr["window"], tr["ymode"]
+        self.trend_cfg["keep"], self.trend_cfg["ymin"], self.trend_cfg["ymax"] = tr["keep"], tr["ymin"], tr["ymax"]
+        self.trend_buf.set_max_points(tr["keep"])
         src = tr["source"] if tr["source"] in self.source_names() else ""
         self.set_trend(src, tr["series"])
         wins = ws.get("windows", {})

@@ -166,7 +166,7 @@ class Trend(unittest.TestCase):
         b.set_series([("a", "A", ""), ("c", "C", "")])
         self.assertEqual(list(b.series["a"].v), [5.0])
         with self.assertRaises(ValueError):
-            b.set_series([(str(i), str(i), "") for i in range(9)])
+            b.set_series([(str(i), str(i), "") for i in range(M.MAX_SERIES + 1)])
 
     def test_segments_break_at_gaps(self):
         pts = [(0, 1), (1, 2), (2, None), (3, 4), (4, 5), (20, 6)]
@@ -681,6 +681,46 @@ class LinkStatsTest(unittest.TestCase):
             m.close()
         finally:
             sim.stop()
+
+
+class TrendLimitsTest(unittest.TestCase):
+    def test_parse_y_limit(self):
+        self.assertIsNone(M.parse_y_limit(""))
+        self.assertIsNone(M.parse_y_limit("  "))
+        self.assertEqual(M.parse_y_limit("0"), 0.0)
+        self.assertEqual(M.parse_y_limit("-12,5"), -12.5)
+        for bad in ("abc", "nan", "inf", "1e999"):
+            with self.assertRaises(ValueError):
+                M.parse_y_limit(bad)
+
+    def test_y_limits(self):
+        self.assertEqual(M.y_limits(1.0, 9.0), (1.0, 9.0))
+        self.assertEqual(M.y_limits(1.0, 9.0, 0.0, 100.0), (0.0, 100.0))
+        self.assertEqual(M.y_limits(1.0, 9.0, 0.0), (0.0, 9.0))
+        self.assertEqual(M.y_limits(1.0, 9.0, None, 5.0), (1.0, 5.0))
+        self.assertEqual(M.y_limits(1.0, 9.0, 20.0), (20.0, 22.0))       # min above the data: still a range
+        self.assertEqual(M.y_limits(1.0, 9.0, 50.0, 10.0), (1.0, 9.0))   # reversed pair: automatic
+
+    def test_keep_resize_keeps_newest(self):
+        b = M.TrendBuffer(5)
+        b.set_series([("a", "A", "")])
+        for i in range(10):
+            b.add_sample(float(i), {"a": float(i)})
+        self.assertEqual(list(b.series["a"].v), [5.0, 6.0, 7.0, 8.0, 9.0])
+        b.set_max_points(3)
+        self.assertEqual(list(b.series["a"].v), [7.0, 8.0, 9.0])
+        b.set_max_points(100)
+        b.add_sample(10.0, {"a": 10.0})
+        self.assertEqual(list(b.series["a"].v), [7.0, 8.0, 9.0, 10.0])
+        self.assertEqual(M.MAX_SERIES, 16)
+        self.assertGreaterEqual(len(M.PALETTE), M.MAX_SERIES)
+
+    def test_workspace_trend_limits(self):
+        ws, _warn = M.normalize_workspace({"trend": {"keep": 100000, "ymin": "0", "ymax": "abc", "window": "24 h"}}, ".")
+        self.assertEqual((ws["trend"]["keep"], ws["trend"]["ymin"], ws["trend"]["ymax"], ws["trend"]["window"]),
+                         (100000, "0", "", "24 h"))
+        ws, _warn = M.normalize_workspace({"trend": {"keep": 7}}, ".")
+        self.assertEqual(ws["trend"]["keep"], M.TREND_KEEP[0])
 
 
 if __name__ == "__main__":
