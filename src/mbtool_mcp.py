@@ -823,7 +823,7 @@ class BackgroundServer:
         self.url = f"{self.scheme}://{host}:{port}/mcp"
         self.audit_log = audit_log
         app = build_app(host, token, audit_log, allow_write, allowed_hosts, rate)
-        cfg = uvicorn.Config(app, host=host, port=port, log_level="warning", ssl_certfile=certfile,
+        cfg = uvicorn.Config(app, host=host, port=port, log_level="warning", log_config=None, ssl_certfile=certfile,
                              ssl_keyfile=keyfile, lifespan="on")
         self.server = uvicorn.Server(cfg)
         self.error = None
