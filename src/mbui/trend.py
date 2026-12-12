@@ -386,7 +386,7 @@ class AlertsWindow:
         rf = ttk.Frame(pw)
         cols = (("state", "State", 86), ("device", "Device", 110), ("rule", "Rule", 320), ("message", "Message", 220),
                 ("since", "Since", 80), ("acked", "Acknowledged", 96))
-        self.rules = ttk.Treeview(rf, columns=[c[0] for c in cols], show="headings", selectmode="browse",
+        self.rules = SortTree(rf, columns=[c[0] for c in cols], show="headings", selectmode="browse",
                                   style=tree_style(app.root, s), height=6)
         for cid, lab, wd in cols:
             self.rules.heading(cid, text=lab, anchor="w")
@@ -454,7 +454,7 @@ class AlertsWindow:
         ttk.Label(lf, text="Event log", style="Conn.TLabel").grid(row=0, column=0, sticky="w")
         ecols = (("time", "Time", 150), ("device", "Device", 110), ("rule", "Rule", 300), ("value", "Value", 90),
                  ("state", "State", 80), ("message", "Message", 220))
-        self.ev = ttk.Treeview(lf, columns=[c[0] for c in ecols], show="headings", selectmode="extended",
+        self.ev = SortTree(lf, columns=[c[0] for c in ecols], show="headings", selectmode="extended",
                                style=tree_style(app.root, s), height=6)
         for cid, lab, wd in ecols:
             self.ev.heading(cid, text=lab, anchor="w")
@@ -532,11 +532,11 @@ class AlertsWindow:
             vt = "" if v is None else (mon.fmt_num(v) if isinstance(v, float) else str(v))
             self.ev.insert("", "end", values=(stamp(e["t"]), self.app.source_label(e["device"]), e["rule"], vt,
                                               e["state"], e["message"]), tags=(e["state"],))
-        kids = self.ev.get_children()
+        kids = self.ev.chrono()
         if len(kids) > 5000:
             self.ev.delete(*kids[:len(kids) - 5000])
-            kids = self.ev.get_children()
-        if events and kids:
+            kids = self.ev.chrono()
+        if events and kids and self.ev._sort is None:
             self.ev.see(kids[-1])
 
     def clear_log(self):

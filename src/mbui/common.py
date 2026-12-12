@@ -545,6 +545,115 @@ def same_target(a, b):
     return a["com"].strip().lower() == b["com"].strip().lower()
 
 
+class SortTree(ttk.Treeview if tk else object):
+    """Treeview with click-to-sort headings (headings-only tables). Click a heading: ascending, again: descending,
+    again: back to the order the rows were added. The order is kept while rows are added or changed.
+    chrono() = the rows in the order they were added (oldest first), whatever the display order."""
+
+    def __init__(self, *a, **kw):
+        super().__init__(*a, **kw)
+        self._sort = None        # (column id, descending)
+        self._seq, self._n = {}, 0
+        self._base = {}
+        self._pending = False
+        self.bind("<Button-1>", self._on_click, add="+")
+
+    # ----- rows added / changed -> keep the order -----
+    def insert(self, parent, index, iid=None, **kw):
+        iid = super().insert(parent, index, iid=iid, **kw)
+        self._n += 1
+        self._seq[iid] = self._n
+        self._later()
+        return iid
+
+    def delete(self, *items):
+        for i in items:
+            self._seq.pop(i, None)
+        super().delete(*items)
+
+    def item(self, item, option=None, **kw):
+        r = super().item(item, option, **kw)
+        if kw and ("values" in kw or "text" in kw):
+            self._later()
+        return r
+
+    def set(self, item, column=None, value=None):
+        r = super().set(item, column, value)
+        if value is not None:
+            self._later()
+        return r
+
+    def chrono(self):
+        return sorted(self.get_children(""), key=lambda i: self._seq.get(i, 0))
+
+    # ----- sorting -----
+    def _columns(self):
+        dc = self.cget("displaycolumns")
+        cols = tuple(self.cget("columns"))
+        return cols if (not dc or "#all" in dc) else tuple(dc)
+
+    def _on_click(self, e):
+        if self.identify_region(e.x, e.y) != "heading":
+            return
+        try:
+            n = int(self.identify_column(e.x).lstrip("#"))
+        except ValueError:
+            return
+        if "tree" in str(self.cget("show")).split():
+            n -= 1
+        cols = self._columns()
+        if not 1 <= n <= len(cols):
+            return
+        self.sort_by(cols[n - 1])
+
+    def sort_by(self, col):
+        if self._sort and self._sort[0] == col:
+            self._sort = (col, True) if not self._sort[1] else None
+        else:
+            self._sort = (col, False)
+        self._arrows()
+        self.apply_sort()
+
+    def _arrows(self):
+        for c in self._columns():
+            try:
+                base = self._base.setdefault(c, str(self.heading(c, "text")).rstrip(" \u25b2\u25bc"))
+                mark = "" if not self._sort or self._sort[0] != c else (" \u25bc" if self._sort[1] else " \u25b2")
+                self.heading(c, text=base + mark)
+            except tk.TclError:
+                pass
+
+    def _later(self):
+        if self._sort is not None and not self._pending:
+            self._pending = True
+            self.after_idle(self._run)
+
+    def _run(self):
+        self._pending = False
+        try:
+            self.apply_sort()
+        except tk.TclError:
+            pass
+
+    def apply_sort(self):
+        kids = list(self.get_children(""))
+        if self._sort is None:
+            want = self.chrono()
+        else:
+            col, desc = self._sort
+            cols = list(self._columns())
+            ix = cols.index(col) if col in cols else 0
+            def key(i):
+                v = self.item(i, "values")
+                return mon.sort_key(v[ix] if ix < len(v) else "")
+            want = sorted(kids, key=key, reverse=desc)
+            if desc:  # empty cells stay last
+                want = [i for i in want if key(i)[0] != 2] + [i for i in want if key(i)[0] == 2]
+        if want != kids:
+            for n, i in enumerate(want):
+                self.move(i, "", n)
+
+
 POINT_COLS = (("point", "Point", 220), ("value", "Value", 140), ("unit", "Unit", 70), ("raw", "Raw", 110),
               ("status", "Status", 260))
 
@@ -553,7 +662,7 @@ def point_table(app, parent, points):
     """Named points table of a device with a preset (Devices tab, poll tab) -> (frame, Treeview)."""
     s = app.s
     tf = ttk.Frame(parent)
-    t = ttk.Treeview(tf, columns=[c[0] for c in POINT_COLS], show="headings", selectmode="browse",
+    t = SortTree(tf, columns=[c[0] for c in POINT_COLS], show="headings", selectmode="browse",
                      style=tree_style(app.root, s))
     for cid, lab, wd in POINT_COLS:
         t.heading(cid, text=lab, anchor="w")

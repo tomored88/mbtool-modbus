@@ -52,7 +52,7 @@ class TrafficView:
         self.font = mono
         st = ttk.Style(toplevel)
         st.configure("Traffic.Treeview", font=mono, rowheight=mono.metrics("linespace") + int(5 * s))
-        self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.COLS], show="headings", style="Traffic.Treeview")
+        self.tree = SortTree(tf, columns=[c[0] for c in self.COLS], show="headings", style="Traffic.Treeview")
         for cid, lab, wd, anc, stretch in self.COLS:
             self.tree.heading(cid, text=lab, anchor="w" if anc == "w" else anc)
             self.tree.column(cid, width=int(wd * s), anchor=anc, stretch=stretch, minwidth=int(30 * s))
@@ -143,11 +143,11 @@ class TrafficView:
         shown = [e for e in new if self._match(e)]
         for e in shown[-self.MAX_ROWS:]:
             self._insert(e)
-        kids = self.tree.get_children()
+        kids = self.tree.chrono()  # oldest first, whatever the display order
         if len(kids) > self.MAX_ROWS:
             self.tree.delete(*kids[:len(kids) - self.MAX_ROWS])
-            kids = self.tree.get_children()
-        if shown and self.auto.get() and kids:
+            kids = self.tree.chrono()
+        if shown and self.auto.get() and kids and self.tree._sort is None:
             self.tree.see(kids[-1])
 
     def _unpause(self):
