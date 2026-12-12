@@ -115,6 +115,20 @@ class HttpServer(unittest.TestCase):
         self.assertIn('"name": "write_registers"', log)
         self.assertNotIn(TOKEN, log)                             # the token never lands in the audit log
 
+    def test_starts_without_console_streams(self):
+        """The windowed mbtool.exe has sys.stdout / sys.stderr = None; uvicorn's default log set-up used to fail
+        there ('Unable to configure formatter') so Start sharing stopped at once."""
+        out, err = _sys.stdout, _sys.stderr
+        _sys.stdout = _sys.stderr = None
+        try:
+            srv = M.BackgroundServer("127.0.0.1", self.port, TOKEN, self.audit)
+            try:
+                self.assertEqual(self.post({}), 401)
+            finally:
+                srv.stop()
+        finally:
+            _sys.stdout, _sys.stderr = out, err
+
     def test_lockout_after_repeated_bad_tokens(self):
         srv = M.BackgroundServer("127.0.0.1", self.port, TOKEN, self.audit)
         try:
