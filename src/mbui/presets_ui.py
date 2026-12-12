@@ -164,7 +164,7 @@ class PresetView:
         pw = ttk.Panedwindow(self.frame, orient="horizontal")
         pw.pack(fill="both", expand=True)
         tf = ttk.Frame(pw)
-        self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse",
+        self.tree = SortTree(tf, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse",
                                  style=tree_style(app.root, s))
         for cid, lab, wd, anc, stretch in self.COLS:
             self.tree.heading(cid, text=lab, anchor=anc if anc != "e" else "e")

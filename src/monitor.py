@@ -20,6 +20,7 @@ import datetime
 import json
 import math
 import os
+import re
 import tempfile
 import threading
 import time
@@ -1050,6 +1051,24 @@ class LinkStats:
 
     def text(self, scan_ms, tx=0, rx=0):
         return link_text(self.summary(), scan_ms, tx, rx)
+
+
+_LEAD_NUM = re.compile(r"\s*([-+]?\d+(?:[.,]\d+)?)")
+
+
+def sort_key(text):
+    """Sort key of a table cell: numbers (also '12 ms', '99.5%') by value and before text, text case-insensitively.
+    Empty cells go last."""
+    t = str(text).strip()
+    if not t:
+        return (2, 0.0, "")
+    m = _LEAD_NUM.match(t)
+    if m:
+        try:
+            return (0, float(m.group(1).replace(",", ".")), t.casefold())
+        except ValueError:
+            pass
+    return (1, 0.0, t.casefold())
 
 
 def kinds_text(kinds, short=True):

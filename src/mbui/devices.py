@@ -130,7 +130,7 @@ class DevicesWindow:
         ttk.Separator(ov).pack(fill="x")
         tf = ttk.Frame(ov)
         tf.pack(fill="both", expand=True, padx=8, pady=(6, 4))
-        self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse",
+        self.tree = SortTree(tf, columns=[c[0] for c in self.COLS], show="headings", selectmode="browse",
                                  style=tree_style(app.root, s))
         for cid, lab, wd in self.COLS:
             self.tree.heading(cid, text=lab, anchor="w")
@@ -748,7 +748,7 @@ class CycleTab:
         s = self.app.s
         tf = ttk.Frame(parent)
         tf.pack(fill="x", pady=(6, 0))
-        t = ttk.Treeview(tf, columns=[c[0] for c in cols], show="headings", height=height,
+        t = SortTree(tf, columns=[c[0] for c in cols], show="headings", height=height,
                          style=tree_style(self.app.root, s))
         for cid, lab, wd in cols:
             t.heading(cid, text=lab, anchor="w" if cid in ("bus", "dev") else "e")
@@ -918,7 +918,7 @@ class HealthTab:
         self.l_prog.pack(side="left", padx=(8, 0))
         tf = ttk.Frame(f)
         tf.pack(fill="both", expand=True, pady=(6, 0))
-        t = self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.COLS], show="headings", height=6,
+        t = self.tree = SortTree(tf, columns=[c[0] for c in self.COLS], show="headings", height=6,
                                      style=tree_style(self.app.root, s))
         for cid, lab, wd in self.COLS:
             left = cid in ("dev", "grade", "kinds", "why")
@@ -1261,7 +1261,7 @@ class CalcTab:
         ttk.Button(bf, text="Compare with measured", command=self.compare).pack(side="right", padx=(0, 6))
         tf = ttk.Frame(rf)
         tf.pack(fill="both", expand=True, pady=(4, 0))
-        self.tree = ttk.Treeview(tf, columns=[c[0] for c in self.DCOLS], show="headings", height=4,
+        self.tree = SortTree(tf, columns=[c[0] for c in self.DCOLS], show="headings", height=4,
                                  selectmode="browse", style=tree_style(self.app.root, s))
         for cid, lab, wd in self.DCOLS:
             self.tree.heading(cid, text=lab, anchor="w")
