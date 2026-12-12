@@ -405,6 +405,11 @@ class PollTab:
         self.l_cnt.grid(row=0, column=2, sticky="e")
         self.l_last = ttk.Label(sb, style="Info.TLabel")
         self.l_last.grid(row=1, column=1, columnspan=2, sticky="w")
+        self.l_rate = ttk.Label(sb, style="Info.TLabel")
+        self.l_rate.grid(row=2, column=1, columnspan=2, sticky="w")
+        Tooltip(self.l_rate, "Tx = requests sent, Rx = requests that got a reply (even a bad one).\n"
+                             "Reply = time until the values came back. Scan: 'set' is this tab's Scan Rate,\n"
+                             "'real' the measured time between two results (longer = the device or line is slower).")
         # ----- caption + view selectors -----
         cf = ttk.Frame(f)
         cf.pack(fill="x", padx=10, pady=(2, 2))
@@ -751,6 +756,11 @@ class PollTab:
         self.b_run.configure(text="Stop" if running else "Start")
         self.lamp.set(DOT_COLORS.get(state, COL["off"]))
         self.l_cnt.configure(text=f"Polls OK: {st.ok if st else 0}     Errors: {st.errors if st else 0}")
+        if st and st.quality.requests:
+            d, tx, rx = st.link_summary()
+            self.l_rate.configure(text=mon.link_text(d, self.dev().get("scan", ""), tx, rx))
+        else:
+            self.l_rate.configure(text="")
         parts = []
         if st and st.last_t:
             parts.append("Last update " + time.strftime("%H:%M:%S", time.localtime(st.last_t))

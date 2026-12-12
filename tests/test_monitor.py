@@ -639,5 +639,49 @@ class LogOptions(unittest.TestCase):
         self.assertIn("delimiter", M.log_kwargs({"delimiter": "x"})[1])
 
 
+class LinkStatsTest(unittest.TestCase):
+    def test_summary_and_text(self):
+        ls = M.LinkStats()
+        self.assertIn("Errors: none", ls.text(1000))
+        for i in range(5):
+            ls.add(i * 1.0, 10.0 + i, True)          # polls start 1 s apart, 10..14 ms
+        ls.add(5.0, 50.0, False, "timeout: no reply")
+        ls.add(6.0, 5.0, False, "CRC error")
+        s = ls.summary()
+        self.assertEqual((s["last"], s["min"], s["max"]), (14.0, 10.0, 14.0))
+        self.assertAlmostEqual(s["avg"], 12.0)
+        self.assertAlmostEqual(s["interval"], 1000.0)
+        self.assertEqual(s["kinds"], {"timeout": 1, "crc": 1})
+        t = ls.text(1000, tx=7, rx=5)
+        for part in ("Tx 7", "Rx 5", "last 14 ms", "set 1000 / real 1000 ms", "= 1.0/s", "Timeout 1"):
+            self.assertIn(part, t)
+
+    def test_device_status_link_summary(self):
+        st = M.DeviceStatus("d")
+        for i in range(4):
+            st.on_result(100.0 + i * 0.5, {"ok": True, "req": {"times": [8.0], "requests": 1}, "values": {}, "texts": {},
+                                            "error": None})
+        st.on_result(102.0, {"ok": False, "req": {"times": [], "kinds": {"timeout": 1}, "requests": 1},
+                             "values": {}, "texts": {}, "error": "timeout"})
+        d, tx, rx = st.link_summary()
+        self.assertEqual((tx, rx), (5, 4))
+        self.assertEqual(d["last"], 8.0)
+        self.assertAlmostEqual(d["interval"], 500.0)
+        self.assertIn("Timeout 1", M.link_text(d, 500, tx, rx))
+        st.reset_counters()
+        self.assertEqual(st.link_summary()[1:], (0, 0))
+
+    def test_master_counts_tx_and_rx(self):
+        sim = SimSlave()
+        try:
+            m = TcpMaster("127.0.0.1", sim.port)
+            m.read_holding(1, 0, 2)
+            m.read_holding(1, 0, 2)
+            self.assertEqual((m.stats["tx"], m.stats["rx"], m.stats["ok"]), (2, 2, 2))
+            m.close()
+        finally:
+            sim.stop()
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,7 @@ class MasterApp:
         self.link_bad = self.poll_bad = False
         self.p, self.cell_addrs, self.layout_key, self.invalid = None, [], None, False
         self.ok = self.err = 0
+        self.link = mon.LinkStats()
         self.last_err = None
         self.log = None
         self.sim = self.write_dlg = self.setup_dlg = None
@@ -319,6 +320,12 @@ class MasterApp:
         self.l_last.grid(row=1, column=0, sticky="w")
         self.l_log = ttk.Label(sb, style="SBad.TLabel")
         self.l_log.grid(row=1, column=1, sticky="e")
+        self.l_rate = ttk.Label(sb, style="Info.TLabel")
+        self.l_rate.grid(row=2, column=0, columnspan=2, sticky="w")
+        Tooltip(self.l_rate, "Tx = requests sent, Rx = replies received (even bad ones).\n"
+                             "Reply time = how long one poll took until the values came back.\n"
+                             "Scan rate: 'set' is the value in the poll definition, 'real' is the measured time\n"
+                             "between the starts of two polls (longer than 'set' = the device or the line is slower).")
         # amber "AI: sharing ..." indicator, shown while the AI server runs (click = AI Assist window)
         self.l_ai = tk.Label(sb, text="", bg=AI_AMBER, fg="#3b2500", font=self.root._mb_fonts[1],
                              padx=int(8 * self.s), pady=int(2 * self.s), cursor="hand2")
@@ -342,9 +349,19 @@ class MasterApp:
             else:
                 self.l_what.pack_forget()
 
+    def _rate(self):
+        """Tx / Rx, reply time and real scan rate of the main poll (second status line)."""
+        p, m = self.p, self.m
+        if m is None or self.state != "on" or not p or self.__dict__.get("cur_tab") is not None:
+            self.l_rate.configure(text="")
+            return
+        st = getattr(m, "stats", None) or {}
+        self.l_rate.configure(text=self.link.text(p.get("scan", ""), st.get("tx", 0), st.get("rx", 0)))
+
     def _counters(self):
         who = "" if self.__dict__.get("cur_tab") is None else f"{self.main_tab_name()}:  "
         self.l_cnt.configure(text=f"{who}Polls OK: {self.ok}     Errors: {self.err}")
+        self._rate()
         if self.last_err:
             t, msg = self.last_err
             self.l_last.configure(text=f"Last error {time.strftime('%H:%M:%S', time.localtime(t))}: {msg}")
@@ -894,6 +911,7 @@ class MasterApp:
         self.gen += 1
         self.state, self.link_bad, self.poll_bad = "connecting", False, False
         self.ok = self.err = 0
+        self.link = mon.LinkStats()
         self.last_err = None
         self._counters()
         self._status(f"Connecting to {self.summary}...", "info")
@@ -949,10 +967,14 @@ class MasterApp:
                     self._wait(0.3)
                     continue
                 t0 = time.time()
+                pc0 = time.perf_counter()
                 try:
                     if p.get("preset"):
                         rec = _Recorder(m)  # keeps the raw blocks for the value inspector
                         res = p["preset"].read(rec, p["unit"], p["group"])
+                        self.link.add(pc0, (time.perf_counter() - pc0) * 1000.0,
+                                      not all("error" in d for d in res.values()) if res else True,
+                                      next((d["error"] for d in res.values() if "error" in d), None))
                         self.q.put(("ppoll", gen, p, res, t0, rec.blocks))
                         if any(str(d.get("error", "")).startswith(("connection", "MBAP", "Modbus Connection"))
                                for d in res.values()):
@@ -963,9 +985,11 @@ class MasterApp:
                             m = None  # link lost: reconnect on the next round
                     else:
                         vals = poll_once(m, p["unit"], p["fc"], p["addr"], p["qty"])
+                        self.link.add(pc0, (time.perf_counter() - pc0) * 1000.0, True)
                         self.q.put(("poll", gen, p, vals, t0))
                 except Exception as e:
                     msg = str(e) or repr(e)
+                    self.link.add(pc0, (time.perf_counter() - pc0) * 1000.0, False, msg)
                     self.q.put(("pollerr", gen, p, msg, t0))
                     if isinstance(e, OSError) or msg.startswith(("connection", "MBAP")):
                         try:

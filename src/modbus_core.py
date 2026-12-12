@@ -143,7 +143,7 @@ class Master:
     def __init__(self):
         self.lock = threading.Lock()
         self.traffic = collections.deque(maxlen=500)  # newest last; entries are dicts
-        self.stats = {"ok": 0, "errors": 0}
+        self.stats = {"ok": 0, "errors": 0, "tx": 0, "rx": 0}  # tx: requests sent, rx: replies received (good or bad)
 
     def close(self):
         pass
@@ -152,6 +152,7 @@ class Master:
         req = build_request(fc, **kw)
         with self.lock:
             self._log("TX", unit, req, describe_pdu(req))
+            self.stats["tx"] += 1
             try:
                 resp = self._transact(unit, req)
             except ModbusError as e:
@@ -160,6 +161,7 @@ class Master:
                 raise
         if resp is None:  # serial broadcast
             return None
+        self.stats["rx"] += 1
         self._log("RX", unit, resp, describe_pdu(resp, response=True))
         try:
             out = parse_response(req, resp)

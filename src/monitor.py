@@ -1016,6 +1016,42 @@ def classify_error(text):
     return "other"
 
 
+def link_text(s, scan_ms, tx, rx):
+    """One status line: s = {last, avg, max, interval, kinds} (LinkStats.summary / DeviceStatus.link_summary)."""
+    f = lambda v: "-" if v is None else (f"{v:.1f}" if v < 10 else f"{v:.0f}")
+    rate = f" = {1000.0 / s['interval']:.1f}/s" if s["interval"] else ""
+    errs = kinds_text(s["kinds"], short=False)
+    return (f"Tx {tx}  Rx {rx}   |   Reply: last {f(s['last'])} ms (avg {f(s['avg'])}, max {f(s['max'])})   |   "
+            f"Scan: set {scan_ms} / real {f(s['interval'])} ms{rate}   |   Errors: {errs or 'none'}")
+
+
+class LinkStats:
+    """Speed of the main poll: time per poll, real time between polls, errors by kind (recent window).
+    add() is called on the poll thread, text() on the Tk thread (deque appends are atomic)."""
+
+    def __init__(self, keep=60):
+        self.polls = collections.deque(maxlen=keep)   # (start perf_counter s, duration ms, ok)
+        self.kinds = collections.Counter()
+        self.n = 0
+
+    def add(self, start, ms, ok, error=None):
+        self.polls.append((start, ms, ok))
+        self.n += 1
+        if not ok:
+            self.kinds[classify_error(error)] += 1
+
+    def summary(self):
+        ms = [d for _s, d, ok in list(self.polls) if ok]
+        starts = [s for s, _d, _ok in list(self.polls)][-21:]
+        gaps = [(b - a) * 1000.0 for a, b in zip(starts, starts[1:])]
+        return {"last": ms[-1] if ms else None, "avg": sum(ms) / len(ms) if ms else None,
+                "min": min(ms) if ms else None, "max": max(ms) if ms else None,
+                "interval": sorted(gaps)[len(gaps) // 2] if gaps else None, "kinds": dict(self.kinds)}
+
+    def text(self, scan_ms, tx=0, rx=0):
+        return link_text(self.summary(), scan_ms, tx, rx)
+
+
 def kinds_text(kinds, short=True):
     """{kind: n} -> 'T3 C1' (short) or 'Timeout 3, CRC / LRC 1'."""
     items = [(k, kinds[k]) for k in ERROR_KINDS if kinds.get(k)]
@@ -1081,10 +1117,23 @@ class DeviceStatus:
         self.raws, self.point_errors, self.data = {}, {}, None  # full latest data for the device tab
         self.stale_after = 5.0
         self.quality = LineQuality()
+        self.result_times = collections.deque(maxlen=21)
 
     def reset_counters(self):
         self.ok = self.errors = 0
         self.quality = LineQuality()
+        self.result_times.clear()
+
+    def link_summary(self):
+        """Tx / Rx and speed numbers for the device tab status line (Rx = requests that got any reply)."""
+        q = self.quality
+        sm = q.summary()
+        ts = list(self.result_times)
+        gaps = sorted((b - a) * 1000.0 for a, b in zip(ts, ts[1:]))
+        d = {"last": q.times[-1] if q.times else None, "avg": sm["avg"], "max": sm["max"],
+             "interval": gaps[len(gaps) // 2] if gaps else None, "kinds": sm["kinds"]}
+        lost = sm["kinds"].get("timeout", 0) + sm["kinds"].get("link", 0)
+        return d, q.requests, max(0, q.requests - lost)
 
     def start(self, scan_s, timeout_s):
         self.running = True
@@ -1095,6 +1144,7 @@ class DeviceStatus:
 
     def on_result(self, t, res):
         self.last_t = t
+        self.result_times.append(t)
         self.last_ok_flag = res["ok"]
         rq = res.get("req")
         if rq is not None:

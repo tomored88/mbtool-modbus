@@ -105,6 +105,7 @@ class PollTabs(unittest.TestCase):
         self.connect()
         self.assertTrue(self.wait(lambda: app.grid.values[0] == "100"))
         self.assertTrue(self.wait(lambda: app.tabstrip.states.get(None) == "ok"))
+        self.assertTrue(self.wait(lambda: "Scan: set 100" in app.l_rate.cget("text")), app.l_rate.cget("text"))
 
     def test_2_tabs_poll_at_the_same_time(self):
         app = self.app
@@ -120,6 +121,10 @@ class PollTabs(unittest.TestCase):
         self.assertEqual((dv["unit"], dv["fc"], dv["addr"], dv["qty"], dv["scan"]), ("1", "3", "0", "10", "100"))
         self.assertTrue(app.devpoll.running("Poll 2"))
         self.assertTrue(self.wait(lambda: t2.grid.values[0] == "100"))
+        # speed line of the tab (own numbers); the global line belongs to the main poll and is hidden here
+        self.assertTrue(self.wait(lambda: "Scan: set 100" in t2.l_rate.cget("text")), t2.l_rate.cget("text"))
+        self.assertIn("Tx ", t2.l_rate.cget("text"))
+        self.assertEqual(app.l_rate.cget("text"), "")
         # another range on the same link (Slave ID 2 on a sim that answers every ID)
         self.set_def(t2, unit="2", addr="20", qty="5")
         self.assertEqual((dv["unit"], dv["addr"], dv["qty"]), ("2", "20", "5"))
