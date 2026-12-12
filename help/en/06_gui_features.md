@@ -52,6 +52,7 @@ The second tab onwards are stored as one device each in the Devices list (same n
 - A malformed or out-of-range value shows red text in the cell; press Esc to cancel
 - Right-click → "Inspect value..." opens the value inspector ([[inspector]])
 - FC02/FC04 are read-only
+- Click a column heading to sort the table ([[sorting]]). The speed of the line is on the status bar ([[link-stats]])
 
 ## Multi-type view: see several data types at once
 <!-- id: multi-view | category: Program features | keywords: multi-type view, multi type, several types, simultaneously, display, columns, unsigned, signed, hex, binary, float, long, ascii, table -->
@@ -108,9 +109,31 @@ Edits every field of a measurement point (name, address, fc, type, word order, b
 - **Mark as verified:** tick only after comparing with a real device. You must enter a note saying who verified it, with which model, and when
 - Saving into the library folder asks before overwriting. The default is a `_custom` copy in the `presets` folder
 
+## Speed line: Tx / Rx, reply time, scan rate, errors
+<!-- id: link-stats | category: Program features | keywords: speed, tx, rx, reply time, response time, scan rate, real scan, errors, status bar, how fast, slow, 20 ms -->
+The status bar of the main window (and the bar of each Poll tab, for that tab only) has a third line that shows how fast the line really is:
+
+`Tx 120 Rx 119 | Reply: last 18 ms, avg 21, max 40 | Scan: set 100 / real 230 ms = 4.3/s | Errors: timeout 1`
+
+- **Tx / Rx:** requests sent / replies received. A difference means a reply was lost
+- **Reply:** time from sending a request to receiving the answer (last, average and maximum of the latest polls)
+- **Scan: set / real:** the Scan Rate you typed, against the time actually measured between polls (median). If *real* is much larger than *set*, the line is the limit, not the program: on RTU 9600 baud, reading 100 registers takes about 230 ms. Lower the Quantity, raise the baud rate, or use 8N1 / fewer devices ([[plc-cycle]])
+- **Errors:** count per type (timeout, CRC, exception, bad frame, wrong ID), or "none"
+
+Hover the line for a longer explanation. The counters restart at each connect.
+
+## Sorting tables
+<!-- id: sorting | category: Program features | keywords: sort, order, column, heading, click, ascending, descending, table, ▲, ▼ -->
+Click a column heading to sort a table: first click ascending (▲), second click descending (▼), third click back to the original order. Numbers sort as numbers (2 before 10), text alphabetically, empty cells go last.
+
+Works in: Devices (list, Cycle, Health, Calculator tabs), Traffic Monitor, preset view points, Alerts rules and events, and the poll point table. While a table is sorted, new rows keep their place in the sort order and Traffic does not auto-scroll. The preset editor and file lists stay in file order on purpose, because the order is part of the file.
+
 ## Trend graph (F10)
 <!-- id: trend | category: Program features | keywords: trend, graph, chart, f10, plot, export csv -->
-Plots values over time. Up to 8 lines can be selected (by preset point name or address). The Y axis can be shared or separate per line. A cursor reads the value at a given time, pause/resume, and you can select the time span (1 minute, 10 minutes, 1 hour, all). Failed polls appear as gaps in the line. Export to CSV is supported. Data is kept in memory with a limited size.
+Plots values over time. Up to 16 lines can be selected (by preset point name or address). The Y axis can be shared or separate per line. A cursor reads the value at a given time, pause/resume, and you can select the time span (1 minute up to 6 h, 24 h, or all). Failed polls appear as gaps in the line. Export to CSV is supported.
+
+- **Min / Max:** fix the Y axis range (for example 0 and 5000) instead of automatic. Leave a box empty for automatic on that side. A wrong entry shows a hint and keeps the last valid value
+- **Keep:** how many samples are kept in memory (20,000 up to 250,000). A longer history uses more memory. Min, Max and Keep are saved in the workspace ([[workspace]])
 
 ## Alerts
 <!-- id: alerts | category: Program features | keywords: alerts, alarm, notification, above, below, hysteresis, threshold, silent, stuck, acknowledge -->
@@ -389,5 +412,6 @@ There are two ways to let an AI help analyze your devices.
    - **"Let the AI choose the device"** is off by default. When off, the AI cannot change device, connect, disconnect or scan ports by itself, and writing values is always disabled
    - **Token:** can be hidden/shown, copied and regenerated (after regenerating, the old token no longer works). It is not saved to any file
    - There is a live call-log view (failed logins in red) and a yellow badge on the status bar
+   - **If Start sharing fails,** the reason is shown in the status bar (for example the `mcp` package missing, or the port in use). Since 1.1.5 it also starts correctly in the installed .exe
    See [[mcp-security]].
 2. **Copy a diagnostic report:** generates a report (sample values, interpretation, traffic, errors and a checklist) to paste into the chat of any AI. Review the report before sending it to a cloud service, because it contains device values and traffic.

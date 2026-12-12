@@ -87,7 +87,7 @@ Overview on 3 pages with screenshots: [feature sheet (English)](https://github.c
 - **Scanner:** serial settings (baud/parity/stop/Slave ID), Slave IDs, readable register ranges, device
   identification (FC43/14, FC17) with preset suggestions. Read-only.
 - **Test Center:** checks a slave against Modbus rules (exception codes, limits, timing); optional write tests.
-- **Built-in manual** (F1, Thai and English): 85 searchable topics - function codes, exception codes, data types, address bases, serial settings, every GUI feature, preset fields, troubleshooting, glossary - with context help on each control. CLI: `python src/helpdocs.py search "exception 2"`.
+- **Built-in manual** (F1, Thai and English): 88 searchable topics - function codes, exception codes, data types, address bases, serial settings, every GUI feature, preset fields, troubleshooting, glossary - with context help on each control. CLI: `python src/helpdocs.py search "exception 2"`.
 - **MCP server** (`mbtool_mcp.py`): lets an AI read devices, take snapshots, scan and test. **Writes are disabled
   unless you enable them** (see below).
 
