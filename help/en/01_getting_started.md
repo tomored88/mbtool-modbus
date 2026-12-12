@@ -5,7 +5,7 @@ Steps for reading values from a device for the first time:
 1. Press **F3** (Connection Setup), choose **TCP**, **RTU** or **ASCII** mode, then fill in the connection settings (see [[connect-tcp]] and [[connect-serial]])
 2. Press **F5** or the Connect button. The program starts polling using the values in the Poll panel
 3. In the Poll panel set **Slave ID**, **Function**, **Address**, **Quantity**, **Scan Rate** and **Display** (see [[poll-panel]])
-4. Check the results in the table. Values that change flash yellow. The status bar at the bottom shows the number of successful/failed requests
+4. Check the results in the table. Values that change flash yellow. The status bar at the bottom shows the number of successful/failed requests, and a speed line with reply time and real scan rate ([[link-stats]])
 5. If you have no device, try the simulator: press **F9** (Slave Sim) or run `python src/mbtool.py sim --port 5020`
 
 If the values do not match the device's display, see [[trouble-values-wrong]]
