@@ -30,13 +30,31 @@ class TrendWindow:
         cbw = ttk.Combobox(tb, textvariable=self.winvar, values=list(mon.TREND_WINDOWS), width=8, state="readonly")
         cbw.pack(side="left")
         Tooltip(cbw, "Time span shown. 'All kept' shows the whole buffer\n"
-                     f"(up to {app.trend_buf.max_points} samples per series; older samples are dropped).")
+                     "(as many samples per point as 'Keep' says; older samples are dropped).")
         ttk.Label(tb, text="Y axis:").pack(side="left", padx=(12, 4))
         self.yvar = tk.StringVar(value=app.trend_cfg["ymode"])
         cby = ttk.Combobox(tb, textvariable=self.yvar, values=["Shared", "Separate"], width=9, state="readonly")
         cby.pack(side="left")
         Tooltip(cby, "Shared: one Y axis for all series.\nSeparate: one lane per series, each auto-scaled.")
-        for var in (self.winvar, self.yvar):
+        ttk.Label(tb, text="Min:").pack(side="left", padx=(8, 2))
+        self.yminvar = tk.StringVar(value=app.trend_cfg["ymin"])
+        e1 = ttk.Entry(tb, textvariable=self.yminvar, width=7)
+        e1.pack(side="left")
+        ttk.Label(tb, text="Max:").pack(side="left", padx=(6, 2))
+        self.ymaxvar = tk.StringVar(value=app.trend_cfg["ymax"])
+        e2 = ttk.Entry(tb, textvariable=self.ymaxvar, width=7)
+        e2.pack(side="left")
+        for e in (e1, e2):
+            Tooltip(e, "Fixed Y axis limit. Leave empty for automatic.\nUse both to set the whole range, "
+                       "e.g. 0 and 100.\nIn 'Separate' mode the limits apply to every lane.")
+        ttk.Label(tb, text="Keep:").pack(side="left", padx=(12, 4))
+        self.keepvar = tk.StringVar(value=str(app.trend_cfg["keep"]))
+        cbk = ttk.Combobox(tb, textvariable=self.keepvar, values=[str(k) for k in mon.TREND_KEEP], width=7,
+                           state="readonly")
+        cbk.pack(side="left")
+        Tooltip(cbk, "Samples kept per point; older ones are dropped. Bigger = longer history but more memory\n"
+                     "(about 64 bytes per sample and point). A scan of 20 ms makes 50 samples per second.")
+        for var in (self.winvar, self.yvar, self.yminvar, self.ymaxvar, self.keepvar):
             var.trace_add("write", lambda *_: self._opts())
         ttk.Separator(tb, orient="vertical").pack(side="left", fill="y", padx=10)
         self.b_help = add_help_button(app, w, "trend", parent=tb, side="right")
@@ -95,6 +113,9 @@ class TrendWindow:
         self.srcvar.set(self.app.source_label(self.app.trend_cfg["source"]))
         self.winvar.set(self.app.trend_cfg["window"])
         self.yvar.set(self.app.trend_cfg["ymode"])
+        self.yminvar.set(self.app.trend_cfg["ymin"])
+        self.ymaxvar.set(self.app.trend_cfg["ymax"])
+        self.keepvar.set(str(self.app.trend_cfg["keep"]))
         self.refresh_candidates()
 
     def refresh_candidates(self):
@@ -160,6 +181,26 @@ class TrendWindow:
     def _opts(self):
         self.app.trend_cfg["window"] = self.winvar.get()
         self.app.trend_cfg["ymode"] = self.yvar.get()
+        bad = []
+        for key, var in (("ymin", self.yminvar), ("ymax", self.ymaxvar)):
+            try:
+                mon.parse_y_limit(var.get())
+                self.app.trend_cfg[key] = var.get().strip()
+            except ValueError:
+                bad.append("Min" if key == "ymin" else "Max")  # the last valid value stays in use
+        try:
+            keep = int(self.keepvar.get())
+        except ValueError:
+            keep = self.app.trend_cfg["keep"]
+        if keep in mon.TREND_KEEP and keep != self.app.trend_cfg["keep"]:
+            self.app.trend_cfg["keep"] = keep
+            self.app.trend_buf.set_max_points(keep)
+        if bad:
+            self._ybad = True
+            self.l_hint.configure(text=" and ".join(bad) + " must be a number (or empty for automatic).")
+        elif getattr(self, "_ybad", False):
+            self._ybad = False
+            self.l_hint.configure(text="")
         self.draw()
 
     # ----- actions -----
@@ -268,6 +309,11 @@ class TrendWindow:
             vis = {k: buf.visible(k, t0, t1) for k in lk}
             vals = [v for k in lk for t, v in vis[k] if v is not None and t >= t0]
             lo, hi = mon.auto_range(vals)
+            cfg = self.app.trend_cfg
+            try:
+                lo, hi = mon.y_limits(lo, hi, mon.parse_y_limit(cfg["ymin"]), mon.parse_y_limit(cfg["ymax"]))
+            except ValueError:
+                pass
             self.lane_ranges.append((lk, ly0, ly1, lo, hi))
             pad = 4 * s
             yy0, yy1 = ly0 + pad, ly1 - pad

@@ -123,9 +123,40 @@ def point_cell_text(pt):
 # trend buffer
 # =====================================================================================================
 
-TREND_WINDOWS = {"1 min": 60, "10 min": 600, "1 h": 3600, "All kept": None}
-MAX_SERIES = 8
-PALETTE = ["#1a64d6", "#d93025", "#1e8e3e", "#e37400", "#9334e6", "#00838f", "#c2185b", "#5f6368"]
+TREND_WINDOWS = {"1 min": 60, "10 min": 600, "1 h": 3600, "6 h": 21600, "24 h": 86400, "All kept": None}
+TREND_KEEP = (20000, 50000, 100000, 250000)   # samples kept per series (about 64 bytes each)
+MAX_SERIES = 16
+PALETTE = ["#1a64d6", "#d93025", "#1e8e3e", "#e37400", "#9334e6", "#00838f", "#c2185b", "#5f6368",
+           "#0b3d91", "#8c1d18", "#0f5132", "#8a4b00", "#5b21b6", "#0e4f5c", "#831843", "#202124"]
+
+
+def parse_y_limit(text):
+    """Y axis limit typed by the user: '' = automatic (None), else a finite number. ValueError otherwise."""
+    t = str(text).strip().replace(",", ".")
+    if not t:
+        return None
+    try:
+        v = float(t)
+    except ValueError:
+        raise ValueError(f"'{str(text).strip()}' is not a number")
+    if not math.isfinite(v):
+        raise ValueError("not a finite number")
+    return v
+
+
+def y_limits(lo, hi, ymin=None, ymax=None):
+    """Automatic range (lo, hi) with the fixed limits applied. A limit that would make the range empty or
+    reversed is ignored for that draw (the other one still counts)."""
+    a = lo if ymin is None else ymin
+    b = hi if ymax is None else ymax
+    if b <= a:
+        if ymin is not None and ymax is None:
+            b = a + (abs(a) * 0.1 or 1.0)
+        elif ymax is not None and ymin is None:
+            a = b - (abs(b) * 0.1 or 1.0)
+        else:
+            return lo, hi
+    return a, b
 
 
 class Series:
@@ -133,6 +164,11 @@ class Series:
         self.key, self.label, self.unit = key, label, unit
         self.t = collections.deque(maxlen=maxlen)
         self.v = collections.deque(maxlen=maxlen)
+
+    def resize(self, maxlen):
+        """New capacity, keeping the newest samples."""
+        self.t = collections.deque(self.t, maxlen=maxlen)
+        self.v = collections.deque(self.v, maxlen=maxlen)
 
     def add(self, t, v):
         if v is None and self.v and self.v[-1] is None:
@@ -152,6 +188,12 @@ class TrendBuffer:
     def __init__(self, max_points=20000):
         self.max_points = max_points
         self.series = collections.OrderedDict()
+
+    def set_max_points(self, n):
+        """Samples kept per series (the existing data stays, the newest n at most)."""
+        self.max_points = int(n)
+        for s in self.series.values():
+            s.resize(self.max_points)
 
     def set_series(self, specs):
         """specs: [(key, label, unit)]. Data of keys that stay is kept; others are dropped."""
@@ -2237,6 +2279,14 @@ def normalize_workspace(d, base_dir):
     ws["trend"]["window"] = win if win in TREND_WINDOWS else "10 min"
     ym = _typed(tr, "ymode", "Shared", warn, "trend")
     ws["trend"]["ymode"] = ym if ym in ("Shared", "Separate") else "Shared"
+    keep = tr.get("keep")
+    ws["trend"]["keep"] = keep if keep in TREND_KEEP else TREND_KEEP[0]
+    for k in ("ymin", "ymax"):
+        try:
+            v = parse_y_limit(tr.get(k, "") if isinstance(tr.get(k, ""), (str, int, float)) else "")
+        except ValueError:
+            v = None
+        ws["trend"][k] = "" if v is None else f"{v:g}"
     alarms = []
     for i, a in enumerate(d.get("alarms") or []):
         r, errs = validate_rule(a)
