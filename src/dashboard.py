@@ -2,6 +2,7 @@
 of the main window poll and of the Devices window side by side. No polling of its own: it shows what the app already
 reads (MasterApp.feed). Pure logic only (no Tk) so it can be tested and reused: layout, colours, value formatting."""
 import collections
+import json
 import math
 import re
 import time
@@ -293,6 +294,120 @@ def apply_theme(page, theme):
     for w in page["widgets"]:
         w["colors"] = theme_colors(theme)
     return page
+
+
+# ---------- auto build ----------
+# Preset groups that hold settings or identity rather than live values: left out unless asked for.
+SETTING_GROUPS = ("config", "comm", "options", "info", "diagnostic", "setpoint")
+# Pages list lamps first (status / alarms), then measured values, then counters, then anything else.
+GROUP_RANK = ("alarm", "status", "measure", "output", "input", "demand", "thd", "energy", "counter", "totalizer")
+COUNTER_UNITS = ("kwh", "wh", "mwh", "kvarh", "kvah", "ah", "m3", "l")
+AUTO_PER_PAGE = 24        # widgets on one auto-built page before it continues on 'Name (2)'
+
+
+def _rank(group):
+    g = (group or "").lower()
+    for i, name in enumerate(GROUP_RANK):
+        if g == name or g.startswith(name + "_"):
+            return i
+    return len(GROUP_RANK)
+
+
+def _two_state(enum):
+    """An enum with exactly the states 0 and 1 -> (off text, on text), else None."""
+    if enum and set(map(str, enum)) == {"0", "1"}:
+        return str(enum.get("0", enum.get(0)))[:80], str(enum.get("1", enum.get(1)))[:80]
+    return None
+
+
+def suggest_widget(pt, source="", theme=DEFAULT_THEME):
+    """A widget for one point: {'key', 'label', 'unit', 'type' (bool, uint16, ... or '' for a plain register),
+    'min', 'max', 'enum', 'group'}. Rules, in order:
+    on/off (bool or an enum of 0 / 1) -> Lamp; unit % -> Bar; Min and Max known -> Gauge; else Big value."""
+    w = new_widget("value", source, str(pt["key"]), theme)
+    w["title"] = str(pt.get("label") or pt["key"])[:80] if pt.get("label") != pt["key"] else ""
+    w["unit"] = str(pt.get("unit") or "")[:80]
+    lo, hi = pt.get("min"), pt.get("max")
+    rng = all(isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v) for v in (lo, hi)) \
+        and lo < hi
+    two = _two_state(pt.get("enum"))
+    if pt.get("type") == "bool" or two:
+        w["type"] = "lamp"
+        if two:
+            w["off_text"], w["on_text"] = two
+        w["unit"] = ""
+    elif w["unit"].strip().startswith("%"):
+        w["type"] = "bar"
+        w["min"], w["max"] = (f"{lo:g}", f"{hi:g}") if rng else ("0", "100")
+    elif rng and w["unit"].strip().lower() not in COUNTER_UNITS:
+        w["type"] = "gauge"
+        w["min"], w["max"] = f"{lo:g}", f"{hi:g}"
+    return w
+
+
+def auto_columns(n):
+    return 4 if n >= 7 else 3 if n >= 3 else max(1, n)
+
+
+def auto_pages(sources, theme=DEFAULT_THEME, settings=False, per_page=AUTO_PER_PAGE):
+    """sources: [{'source': id ('' = main window), 'name': page name, 'points': [point dicts, see suggest_widget]}]
+    -> pages (no widget ids yet). One page per source (continued on 'Name (2)', ... past per_page widgets); lamps
+    first, then measurements, then counters; settings groups (SETTING_GROUPS) only when settings is True."""
+    pages = []
+    per_page = max(1, min(int(per_page), MAX_WIDGETS))
+    for s in sources:
+        pts = [p for p in s.get("points", []) if settings or (p.get("group") or "").lower() not in SETTING_GROUPS]
+        ws = [suggest_widget(p, s.get("source", ""), theme) for p in pts]
+        order = {id(w): (0 if w["type"] == "lamp" else 1, _rank(p.get("group")), i)
+                 for i, (w, p) in enumerate(zip(ws, pts))}
+        ws.sort(key=lambda w: order[id(w)])
+        name = str(s.get("name") or "Main window")[:34]
+        for k in range(0, len(ws), per_page):
+            chunk = ws[k:k + per_page]
+            pg = new_page(name if k == 0 else f"{name} ({k // per_page + 1})", theme)
+            pg["columns"] = auto_columns(len(chunk))
+            pg["widgets"] = chunk
+            pages.append(pg)
+    return pages
+
+
+def add_pages(dash, pages, replace=False):
+    """Put auto-built pages into a dashboard (in place): after the existing pages, or instead of them (replace).
+    A dashboard that is one empty page counts as empty. Gives ids and unique page names; stops at MAX_PAGES.
+    -> (pages added, pages left out). The first added page becomes the page shown."""
+    if replace or (len(dash["pages"]) == 1 and not dash["pages"][0]["widgets"]):
+        dash["pages"] = []
+    ids = all_ids(dash)
+    names = {p["name"].lower() for p in dash["pages"]}
+    first, added = len(dash["pages"]), 0
+    for pg in pages:
+        if len(dash["pages"]) >= MAX_PAGES:
+            break
+        pg = json_copy(pg)
+        pg["name"] = unique_name(pg["name"], names)
+        names.add(pg["name"].lower())
+        for w in pg["widgets"]:
+            w["id"] = next_id(ids)
+            ids.add(w["id"])
+        dash["pages"].append(pg)
+        added += 1
+    if not dash["pages"]:
+        dash["pages"].append(new_page())
+    dash["active"] = min(first, len(dash["pages"]) - 1)
+    return added, len(pages) - added
+
+
+def json_copy(x):
+    return json.loads(json.dumps(x))
+
+
+def count_types(pages):
+    """{type: count} over the widgets of some pages."""
+    out = {}
+    for pg in pages:
+        for w in pg["widgets"]:
+            out[w["type"]] = out.get(w["type"], 0) + 1
+    return out
 
 
 # ---------- layout ----------

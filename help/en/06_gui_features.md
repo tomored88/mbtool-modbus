@@ -136,7 +136,7 @@ Plots values over time. Up to 16 lines can be selected (by preset point name or 
 - **Keep:** how many samples are kept in memory (20,000 up to 250,000). A longer history uses more memory. Min, Max and Keep are saved in the workspace ([[workspace]])
 
 ## Dashboard (Ctrl+D)
-<!-- id: dashboard | category: Program features | keywords: dashboard, overview, pages, page, tabs, rotate, switch pages, ctrl+d, widget, gauge, bar, lamp, status light, sparkline, big number, colour, color, theme, text, font, contrast, hmi -->
+<!-- id: dashboard | category: Program features | keywords: dashboard, overview, pages, page, tabs, rotate, switch pages, ctrl+d, widget, gauge, bar, lamp, status light, sparkline, big number, colour, color, theme, text, font, contrast, hmi, auto build, automatic, generate, view mode, view only, full screen, fullscreen, kiosk, f11 -->
 Open it from **Tools > Dashboard** (Ctrl+D) or the **Dashboard** button on the toolbar. It puts values of the main window and of every device in the Devices window ([[devices]]) on one page, with big numbers that can be read from a distance - handy during commissioning or to show a customer. The dashboard **adds no polling**: it shows what mbtool already reads, so the RS-485 bus load does not change.
 
 **Widget types**
@@ -165,6 +165,18 @@ Open it from **Tools > Dashboard** (Ctrl+D) or the **Dashboard** button on the t
 - Right-click a widget, **Move to page** moves it to another page (or to a New page)
 - **Switch pages every:** shows the pages one after another every 5 to 60 s - for a screen left running on site. It pauses while a widget is being edited
 - A one-page dashboard from version 1.5.0 opens as before and becomes page 1
+
+**Auto build**
+- **Auto build...** on the toolbar (or right-click) makes pages for you: one page per source, named after the device (or the main window's preset). Tick the sources to use; the main window is ticked only when it is connected or has a preset loaded
+- Each point gets a widget from what the preset says about it: on / off points (and values with only the states 0 and 1) become **Lamps** with the preset's texts, values in **%** become **Bars**, values whose preset has a Min and a Max become **Gauges**, everything else a **Big value**. Energy counters (kWh, kvarh ...) stay big values
+- Lamps come first, then measurements, then counters. Settings and device info (preset groups config, comm, options, info, diagnostic, setpoint) are left out unless you tick **Include settings and device info**; write-only points are never shown
+- **Widgets per page** (24 at first) - more widgets go on to "Name (2)". **Add as new pages** keeps your pages, **Replace the whole dashboard** asks first. A dashboard that is one empty page is replaced either way
+- Edit, move or remove any widget afterwards. A value with more than two states (an enum) is shown as its number
+
+**View mode (a screen only for watching)**
+- **View mode** (toolbar, F11, or right-click) shows only the tiles, full screen: no toolbar, no page tabs, and the tiles cannot be selected or edited. Right-click > **In a window** keeps the window size instead
+- ← → (or Page Up / Page Down, Ctrl+PgUp / Ctrl+PgDn) switch pages; the page name and number show in the bottom-right corner. Right-click lists the pages. **Switch pages every** keeps working
+- **Esc** (or F11, or right-click > Exit view mode) goes back to editing. The view mode is not saved: the dashboard always opens ready to edit
 
 **Tile status:** the top-right corner shows **no data** (never read), **stale** (no new value for more than 10 s) or **no reply** (the latest read failed), and the number is dimmed. When an alert rule of that point is in ALARM ([[alerts]]) the tile gets a frame and the number turns the Alarm colour.
 

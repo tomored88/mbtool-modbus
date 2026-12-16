@@ -62,11 +62,10 @@ def draw_tile(cv, box, w, st, fonts, selected=False, tag="tile"):
     tf = fonts.get(min(H * 0.13, 20) * min(fs, 1.3))
     title = st["title"]
     maxw = W - 2 * pad - 60
-    while tf.measure(title) > maxw and len(title) > 3:
-        title = title[:-2]
-        if tf.measure(title + "…") <= maxw:
-            title += "…"
-            break
+    if tf.measure(title) > maxw:  # cut, and always show that it was cut
+        while len(title) > 1 and tf.measure(title + "…") > maxw:
+            title = title[:-1]
+        title = title.rstrip() + "…"
     cv.create_text(x0 + pad, y0 + pad, text=title, anchor="nw", fill=c["title"], font=tf, tags=tag)
     flag = {"stale": "stale", "error": "no reply", "none": "no data"}.get(st["status"])
     if alarm:
@@ -167,7 +166,9 @@ class DashboardWindow:
         self.fonts = TileFonts(app.root)
         self.job = None
         self.last_switch = time.time()
-        tb = ttk.Frame(w, padding=(8, 6))
+        self.view = None          # None = editing; "full" / "window" = view mode (no toolbar, no editing)
+        self.view_hint_until = 0.0
+        self.tb = tb = ttk.Frame(w, padding=(8, 6))
         tb.pack(fill="x")
 
         def btn(text, cmd, tip, width=None):
@@ -177,6 +178,8 @@ class DashboardWindow:
             return b
 
         btn("Add...", self.add, "Add a big value, gauge, bar, lamp or sparkline")
+        btn("Auto build...", self.auto_build, "Make pages of widgets from the points of the main window\n"
+                                              "and the devices: one page per device")
         self.b_edit = btn("Edit...", self.edit, "Edit the selected widget: point, type, text and colours\n"
                                                 "(or double-click it; right-click for Duplicate)")
         self.b_del = btn("Remove", self.remove, "Remove the selected widget   (Delete)")
@@ -206,9 +209,13 @@ class DashboardWindow:
         self.b_page.pack(side="left", padx=(4, 0))
         Tooltip(self.b_page, "Background colour of the page behind the tiles")
         add_help_button(app, w, "dashboard", parent=tb, side="right")
-        ttk.Separator(w).pack(fill="x")
+        bv = ttk.Button(tb, text="View mode", command=lambda: self.set_view("full"))
+        bv.pack(side="right", padx=(0, 6))
+        Tooltip(bv, "Full screen with only the tiles: no toolbar, no editing   (F11)\nEsc goes back")
+        self.sep = ttk.Separator(w)
+        self.sep.pack(fill="x")
         # page tabs
-        pf = ttk.Frame(w, padding=(8, 4, 8, 4))
+        self.pf = pf = ttk.Frame(w, padding=(8, 4, 8, 4))
         pf.pack(fill="x")
         self.tabs = ttk.Frame(pf)
         self.tabs.pack(side="left")
@@ -226,13 +233,14 @@ class DashboardWindow:
         ttk.Label(pf, text="Switch pages every:").pack(side="right", padx=(0, 4))
         self.pagevar = tk.IntVar(value=0)
         self.tab_btns = []
-        body = ttk.Frame(w)
+        self.body = body = ttk.Frame(w)
         body.pack(fill="both", expand=True)
         self.cv = tk.Canvas(body, highlightthickness=0)
         vsb = ttk.Scrollbar(body, orient="vertical", command=self.cv.yview)
         self.cv.configure(yscrollcommand=vsb.set)
         self.cv.pack(side="left", fill="both", expand=True)
         vsb.pack(side="left", fill="y")
+        self.vsb = vsb
         self.l_msg = ttk.Label(w, text="", style="SInfo.TLabel")
         self.l_msg.pack(fill="x", padx=10, pady=(2, 4))
         self.cv.bind("<Configure>", lambda e: self.draw())
@@ -247,6 +255,11 @@ class DashboardWindow:
         w.bind("<Control-d>", lambda e: self.close())
         w.bind("<Control-Next>", lambda e: self.goto(self.d["active"] + 1))
         w.bind("<Control-Prior>", lambda e: self.goto(self.d["active"] - 1))
+        w.bind("<F11>", lambda e: (self.set_view(None if self.view else "full"), "break")[1])
+        w.bind("<Escape>", lambda e: self.set_view(None))
+        # view mode: arrow keys / Page Up / Page Down switch pages too
+        for key, step in (("<Right>", 1), ("<Next>", 1), ("<Left>", -1), ("<Prior>", -1)):
+            w.bind(key, lambda e, step=step: self.goto(self.d["active"] + step, save=False) if self.view else None)
         self.reload()
         self._tick()
 
@@ -495,24 +508,71 @@ class DashboardWindow:
             wd = self.widget(wid)
             st = dash.tile_state(wd, self.app.dash_data, dash.in_alarm(wd, marks), now=now)
             draw_tile(cv, (x0, y0, x1, y1), wd, st, self.fonts, selected=wid == self.sel)
+        fg = dash.readable_on(page)
+        hgt = max(cv.winfo_height(), 200)
         if not self.pg["widgets"]:
-            fg = dash.readable_on(page)
-            cv.create_text(width / 2, max(cv.winfo_height(), 200) / 2, fill=fg, justify="center",
-                           font=self.fonts.get(16 * self.s),
-                           text="No widgets yet.\nClick 'Add...' (or double-click here) and choose a point of the main window\n"
-                                "or of a device (Devices window, F11).\n\n"
-                                "The dashboard shows what mbtool already reads: it adds no polling.")
+            cv.create_text(width / 2, hgt / 2, fill=fg, justify="center", font=self.fonts.get(16 * self.s),
+                           text="No widgets on this page." if self.view else
+                           "No widgets yet.\nClick 'Auto build...' to make pages from the points that mbtool reads,\n"
+                           "or 'Add...' (or double-click here) to choose a point of the main window\n"
+                           "or of a device (Devices window, F11) yourself.\n\n"
+                           "The dashboard shows what mbtool already reads: it adds no polling.")
+        if self.view:
+            small = self.fonts.get(12 * self.s)
+            y = cv.canvasy(cv.winfo_height()) - 6 * self.s
+
+            def note(x, anchor, text, fade):
+                t = cv.create_text(x, y, anchor=anchor, fill=_mix(fg, page, fade), font=small, text=text)
+                x0, y0, x1, y1 = cv.bbox(t)
+                cv.tag_lower(cv.create_rectangle(x0 - 6, y0 - 3, x1 + 6, y1 + 3, fill=page, outline=""), t)
+
+            if len(self.d["pages"]) > 1:  # which page is shown, bottom right
+                note(width - 10 * self.s, "se", f"{self.pg['name']}   {self.d['active'] + 1} / {len(self.d['pages'])}",
+                     0.45)
+            if time.time() < self.view_hint_until:
+                note(10 * self.s, "sw", "View mode - Esc to go back, right-click for pages"
+                     + (", ← → to switch" if len(self.d["pages"]) > 1 else ""), 0.3)
         self._buttons()
+
+    # ----- view mode -----
+    def set_view(self, mode):
+        """mode None = normal (toolbar, editing); 'full' = full screen with only the tiles; 'window' = only the
+        tiles in this window. The view mode is not saved: the dashboard always opens ready to edit."""
+        if mode == self.view or not self.alive():
+            return
+        if self.view is None:  # leaving edit mode: hide every control
+            for wdg in (self.tb, self.sep, self.pf, self.l_msg, self.vsb):
+                wdg.pack_forget()
+        if mode is None:
+            self.tb.pack(fill="x", before=self.body)
+            self.sep.pack(fill="x", before=self.body)
+            self.pf.pack(fill="x", before=self.body)
+            self.vsb.pack(side="left", fill="y")
+            self.l_msg.pack(fill="x", padx=10, pady=(2, 4))
+        try:
+            self.w.attributes("-fullscreen", mode == "full")
+        except tk.TclError:
+            pass
+        self.view = mode
+        self.sel = None
+        self.view_hint_until = time.time() + 4 if mode else 0.0
+        if mode:
+            self.w.focus_force()
+        self.draw()
 
     # ----- mouse -----
     def _xy(self, e):
         return self.cv.canvasx(e.x), self.cv.canvasy(e.y)
 
     def _click(self, e):
+        if self.view:  # view mode: tiles cannot be selected or edited
+            return
         self.sel = dash.hit(self.rects, *self._xy(e))
         self.draw()
 
     def _dclick(self, e):
+        if self.view:
+            return
         self._click(e)
         if self.sel:
             self.edit()
@@ -520,6 +580,20 @@ class DashboardWindow:
             self.add()
 
     def _menu(self, e):
+        if self.view:
+            m = tk.Menu(self.w, tearoff=0)
+            for i, pg in enumerate(self.d["pages"]):
+                m.add_radiobutton(label=pg["name"], value=i, variable=self.pagevar,
+                                  command=lambda i=i: self.goto(i, save=False))
+            m.add_separator()
+            m.add_command(label="Full screen" if self.view == "window" else "In a window",
+                          command=lambda: self.set_view("full" if self.view == "window" else "window"))
+            m.add_command(label="Exit view mode   (Esc)", command=lambda: self.set_view(None))
+            try:
+                m.tk_popup(e.x_root, e.y_root)
+            finally:
+                m.grab_release()
+            return
         self._click(e)
         m = tk.Menu(self.w, tearoff=0)
         if self.sel:
@@ -538,8 +612,12 @@ class DashboardWindow:
             m.add_command(label="Remove", command=self.remove)
             m.add_separator()
         m.add_command(label="Add widget...", command=self.add)
+        m.add_command(label="Auto build...", command=self.auto_build)
         m.add_command(label="Page colour...", command=self.page_color)
         m.add_command(label="New page", command=self.add_page)
+        m.add_separator()
+        m.add_command(label="View mode, full screen   (F11)", command=lambda: self.set_view("full"))
+        m.add_command(label="View mode in this window", command=lambda: self.set_view("window"))
         try:
             m.tk_popup(e.x_root, e.y_root)
         finally:
@@ -555,7 +633,14 @@ class DashboardWindow:
             self.goto(i)
 
     # ----- actions -----
+    def auto_build(self):
+        if self.view:
+            return None
+        return AutoBuildDialog(self)
+
     def add(self):
+        if self.view:
+            return None
         if len(self.pg["widgets"]) >= dash.MAX_WIDGETS:
             self.l_msg.configure(text=f"A page holds at most {dash.MAX_WIDGETS} widgets - add a page (+)")
             return None
@@ -566,6 +651,8 @@ class DashboardWindow:
         return WidgetDialog(self, w, new=True)
 
     def edit(self):
+        if self.view:
+            return None
         w = self.widget(self.sel) if self.sel else None
         if w is None:
             return None
@@ -593,7 +680,7 @@ class DashboardWindow:
         self.commit(c, new=True)
 
     def remove(self):
-        if not self.sel:
+        if not self.sel or self.view:
             return
         w = self.widget(self.sel)
         self.pg["widgets"] = [x for x in self.pg["widgets"] if x["id"] != self.sel]
@@ -617,6 +704,135 @@ class DashboardWindow:
         if c:
             self.pg["page"] = c
             self._save()
+
+
+class AutoBuildDialog:
+    """Dashboard > Auto build: pages of widgets made from the points of the main window and the devices.
+    The widget type comes from the point (on/off -> lamp, % -> bar, min and max known -> gauge, else big value)."""
+
+    def __init__(self, win):
+        self.win, self.app = win, win.app
+        s = self.app.s
+        self.w = w = tk.Toplevel(win.w)
+        w.title("mbtool - Auto build dashboard")
+        help_key(w, "dashboard")
+        w.transient(win.w)
+        w.resizable(False, False)
+        w.protocol("WM_DELETE_WINDOW", self.close)
+        f = ttk.Frame(w, padding=(12, 10))
+        f.pack(fill="both", expand=True)
+        ttk.Label(f, wraplength=int(440 * s), justify="left",
+                  text="Makes one page per source from the points mbtool reads. On/off points become lamps, "
+                       "% values bars, values with a known Min / Max gauges, the rest big values. "
+                       "Edit or remove any widget afterwards.").pack(anchor="w")
+        sf = ttk.LabelFrame(f, text="Sources", padding=(8, 4))
+        sf.pack(fill="x", pady=(8, 0))
+        self.info = {}     # source -> point list
+        self.use = {}      # source -> BooleanVar
+        for src in self.app.source_names():
+            pts = self.app.source_point_info(src)
+            if not pts:
+                continue
+            self.info[src] = pts
+            # the main window always lists its registers: ticked only when it reads something (or has a preset)
+            self.use[src] = tk.BooleanVar(value=src != "" or bool(self.app.preset) or self.app.state != "off")
+            ttk.Checkbutton(sf, variable=self.use[src], command=self.refresh,
+                            text=f"{self.app.source_label(src)}  -  {self.app.source_page_name(src) + ', ' if src == '' and self.app.preset else ''}"
+                                 f"{len(pts)} points").pack(anchor="w")
+        if not self.info:
+            ttk.Label(sf, style="Hint.TLabel", wraplength=int(420 * s), justify="left",
+                      text="Nothing to build from yet: load a preset or start a poll in the main window, "
+                           "or add devices in the Devices window (F11; 'Demo devices' gives a few to try).").pack(
+                anchor="w")
+        of = ttk.Frame(f)
+        of.pack(fill="x", pady=(8, 0))
+        self.settings = tk.BooleanVar(value=False)
+        cbs = ttk.Checkbutton(of, variable=self.settings, command=self.refresh,
+                              text="Include settings and device info (preset groups "
+                                   + ", ".join(dash.SETTING_GROUPS) + ")")
+        cbs.grid(row=0, column=0, columnspan=4, sticky="w")
+        ttk.Label(of, text="Widgets per page:").grid(row=1, column=0, sticky="w", pady=(6, 0))
+        self.per = tk.StringVar(value=str(dash.AUTO_PER_PAGE))
+        ttk.Spinbox(of, from_=4, to=dash.MAX_WIDGETS, increment=4, width=4, textvariable=self.per,
+                    state="readonly", command=self.refresh).grid(row=1, column=1, sticky="w", padx=(6, 0),
+                                                                pady=(6, 0))
+        ttk.Label(of, text="Theme:").grid(row=1, column=2, sticky="w", padx=(16, 0), pady=(6, 0))
+        self.theme = tk.StringVar(value=win.themevar.get())
+        ttk.Combobox(of, textvariable=self.theme, values=list(dash.THEMES), width=12, state="readonly").grid(
+            row=1, column=3, sticky="w", padx=(6, 0), pady=(6, 0))
+        self.mode = tk.StringVar(value="add")
+        ttk.Radiobutton(of, text="Add as new pages", value="add", variable=self.mode, command=self.refresh).grid(
+            row=2, column=0, columnspan=2, sticky="w", pady=(6, 0))
+        ttk.Radiobutton(of, text="Replace the whole dashboard", value="replace", variable=self.mode,
+                        command=self.refresh).grid(row=2, column=2, columnspan=2, sticky="w", pady=(6, 0))
+        self.l_sum = ttk.Label(f, text="", wraplength=int(440 * s), justify="left")
+        self.l_sum.pack(anchor="w", pady=(10, 0))
+        bf = ttk.Frame(f)
+        bf.pack(anchor="e", pady=(10, 0))
+        self.b_ok = ttk.Button(bf, text="Build", command=self.build)
+        self.b_ok.pack(side="left")
+        ttk.Button(bf, text="Cancel", command=self.close).pack(side="left", padx=(6, 0))
+        w.bind("<Escape>", lambda e: self.close())
+        w.bind("<Return>", lambda e: self.build())
+        self.refresh()
+        w.grab_set()
+
+    def pages(self):
+        srcs = [{"source": src, "name": self.app.source_page_name(src), "points": pts}
+                for src, pts in self.info.items() if self.use[src].get()]
+        try:
+            per = int(self.per.get())
+        except ValueError:
+            per = dash.AUTO_PER_PAGE
+        return dash.auto_pages(srcs, self.theme.get(), settings=self.settings.get(), per_page=per)
+
+    def refresh(self):
+        pages = self.pages()
+        n = dash.count_types(pages)
+        total = sum(n.values())
+        if not total:
+            self.l_sum.configure(text="Nothing to build: choose a source" if self.info else "")
+            self.b_ok.configure(state="disabled")
+            return
+        names = {"lamp": "lamp", "gauge": "gauge", "bar": "bar", "value": "big value", "spark": "sparkline"}
+        kept = 0 if self.mode.get() == "replace" else len(self.win.d["pages"])
+        if kept == 1 and not self.win.d["pages"][0]["widgets"]:
+            kept = 0
+        room = dash.MAX_PAGES - kept
+        txt = (f"Makes {len(pages)} page{'s' if len(pages) != 1 else ''} with {total} widgets: "
+               + ", ".join(f"{n[t]} {names[t]}{'s' if n[t] != 1 else ''}" for t in dash.TYPES if n.get(t)) + ".")
+        if len(pages) > room:
+            txt += f"\nOnly {max(room, 0)} more page(s) fit (at most {dash.MAX_PAGES}): the rest is left out."
+        self.l_sum.configure(text=txt)
+        self.b_ok.configure(state="normal" if room > 0 else "disabled")
+
+    def build(self, confirm=True):
+        pages = self.pages()
+        if not pages:
+            return False
+        d = self.win.d
+        replace = self.mode.get() == "replace"
+        n_old = sum(len(p["widgets"]) for p in d["pages"])
+        if replace and n_old and confirm and messagebox is not None and not messagebox.askyesno(
+                "Auto build", f"Replace the whole dashboard ({len(d['pages'])} pages, {n_old} widgets)?",
+                parent=self.w):
+            return False
+        added, left = dash.add_pages(d, pages, replace=replace)
+        self.win.sel = None
+        msg = f"Auto build: {added} page{'s' if added != 1 else ''} added"
+        if left:
+            msg += f", {left} left out (at most {dash.MAX_PAGES} pages)"
+        self.win._save(msg + " - edit any widget with a double-click")
+        self.win.reload()
+        self.close()
+        return True
+
+    def close(self):
+        try:
+            self.w.grab_release()
+            self.w.destroy()
+        except tk.TclError:
+            pass
 
 
 def ask_color(parent, initial, title):
