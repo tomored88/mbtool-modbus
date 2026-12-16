@@ -180,9 +180,9 @@ def main(argv=None):
         assert app.demo is None
         win.close()
 
-    @check("GUI: Slave Sim, Trend, Traffic, Bus Map, Help, AI Assist windows open and close")
+    @check("GUI: Slave Sim, Trend, Traffic, Bus Map, Dashboard, Help, AI Assist windows open and close")
     def _windows():
-        for opener in ("open_sim", "open_trend", "open_traffic", "open_busmap", "open_help", "open_ai"):
+        for opener in ("open_sim", "open_trend", "open_traffic", "open_busmap", "open_dashboard", "open_help", "open_ai"):
             fn = getattr(app, opener, None)
             if fn is None:
                 continue
