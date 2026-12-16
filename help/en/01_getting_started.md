@@ -58,6 +58,7 @@ Use this for RS-485/RS-232 through a USB converter.
 | Ctrl+L | Start/stop logging [[logging]] |
 | Ctrl+S / Ctrl+O | Save / open workspace [[workspace]] |
 | Ctrl+M | RS-485 bus map (Bus map) [[bus-map]] |
+| Ctrl+D | Dashboard [[dashboard]] |
 | Ctrl+T / Ctrl+W | Open a new poll tab / close the active poll tab [[poll-tabs]] |
 | Ctrl+Tab, Ctrl+PgUp / Ctrl+PgDn | Switch poll tabs (double-click a tab name = rename, middle-click = close) |
 | Esc | Close most dialogs / cancel editing / clear the search box |

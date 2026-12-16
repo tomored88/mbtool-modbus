@@ -111,6 +111,7 @@ DEFAULTS = {
     "report": {"project": "", "site": "", "customer": "", "engineer": "", "notes": "", "lang": "en", "pdf": True,
                "folder": ""},  # File > Commissioning report: the form is remembered
     "tabs": {"main_name": "Poll 1", "active": 0},  # poll tabs of the main window: first tab's title, selected tab
+    "dashboard": json.loads(json.dumps(mon.DASH_DEFAULT)),  # Tools > Dashboard: layout, widgets and colours
 }
 
 
@@ -149,6 +150,9 @@ def load_settings():
             v = data.get(sec)
             if sec == "busmap":  # a whole map: validated with busmap; anything invalid -> the default map
                 cfg[sec] = mon.norm_busmap(v)[0]
+                continue
+            if sec == "dashboard":  # widgets are checked one by one; bad ones are dropped
+                cfg[sec] = mon.norm_dashboard(v)[0]
                 continue
             if isinstance(d, dict) and isinstance(v, dict):
                 for k, dv in d.items():

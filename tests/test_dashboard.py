@@ -1,0 +1,280 @@
+"""Dashboard (Tools > Dashboard, Ctrl+D): the pure helpers in dashboard.py (widget checks, colours and contrast,
+layout, live values, tile state) and the window driven in-process (add / edit / colours / order / remove, values from
+MasterApp.feed, alarm marking, settings and workspace round trip, clean close)."""
+import os as _os, sys as _sys
+_sys.path.insert(0, _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))), "src"))
+import json
+import os
+import tempfile
+import time
+import tkinter as tk
+import unittest
+
+import dashboard as D
+import monitor as M
+
+
+class Pure(unittest.TestCase):
+    def test_colors(self):
+        self.assertEqual(D.norm_color("#ABC", None), "#aabbcc")
+        self.assertEqual(D.norm_color(" #12aB9f ", None), "#12ab9f")
+        for bad in ("red", "#12345", "#1234567", 5, None, "#ggg000"):
+            self.assertIsNone(D.norm_color(bad, None), bad)
+        self.assertAlmostEqual(D.contrast("#000000", "#ffffff"), 21.0, places=1)
+        self.assertAlmostEqual(D.contrast("#777777", "#777777"), 1.0)
+        self.assertEqual(D.readable_on("#ffffff"), "#111111")
+        self.assertEqual(D.readable_on("#101010"), "#ffffff")
+        for name, t in D.THEMES.items():  # every built-in theme is readable
+            self.assertEqual(D.contrast_warnings(D.theme_colors(name), "value"), [], name)
+        c = D.theme_colors("Light")
+        c["value"] = "#fafafa"
+        self.assertEqual([k for k, _r in D.contrast_warnings(c, "value")], ["value"])
+
+    def test_validate_widget(self):
+        w, e = D.validate_widget({"type": "gauge", "point": "Voltage", "min": "0", "max": "250,5", "decimals": "1",
+                                  "span": "2", "colors": {"bg": "#FFF", "accent": "#00ff00"}})
+        self.assertEqual(e, {})
+        self.assertEqual((w["min"], w["max"], w["decimals"], w["span"]), ("0", "250.5", 1, 2))
+        self.assertEqual(w["colors"]["bg"], "#ffffff")
+        self.assertEqual(w["colors"]["title"], D.THEMES[D.DEFAULT_THEME]["title"])  # missing -> theme
+        _w, e = D.validate_widget({"type": "dial", "point": "", "min": "x", "max": "nan", "decimals": 9, "span": 0,
+                                   "colors": {"bg": "blue"}})
+        self.assertEqual(set(e), {"type", "point", "min", "max", "decimals", "span", "color.bg"})
+        _w, e = D.validate_widget({"point": "a", "min": 10, "max": 10})
+        self.assertIn("max", e)
+        self.assertEqual(D.validate_widget("x"), (None, {"widget": "not an object"}))
+
+    def test_norm_dashboard(self):
+        d, warn = D.norm_dashboard(None)
+        self.assertEqual((d["columns"], d["widgets"], warn), (3, [], []))
+        raw = {"columns": 99, "tile_h": 5, "page": "#000", "widgets": [
+            {"point": "a", "id": "w1"}, {"point": "b", "id": "w1"}, {"point": ""}, "junk",
+            {"point": "c", "colors": {"value": "pink"}}]}
+        d, warn = D.norm_dashboard(raw)
+        self.assertEqual(d["columns"], 3)
+        self.assertEqual(d["tile_h"], 80)
+        self.assertEqual(d["page"], "#000000")
+        self.assertEqual([w["point"] for w in d["widgets"]], ["a", "b", "c"])
+        self.assertEqual(len({w["id"] for w in d["widgets"]}), 3)  # duplicate ids renumbered
+        self.assertEqual(len(warn), 3)  # empty point, junk, bad colour
+        self.assertEqual(D.norm_dashboard(json.loads(json.dumps(d)))[0], d)  # stable
+
+    def test_layout(self):
+        ws = [{"id": "a", "span": 1}, {"id": "b", "span": 2}, {"id": "c", "span": 2}, {"id": "d", "span": 9}]
+        rects, total = D.layout(ws, 3, 340, 100, gap=10, pad=10)
+        r = {wid: (x0, y0, x1, y1) for wid, x0, y0, x1, y1 in rects}
+        self.assertEqual(r["a"], (10, 10, 110, 110))
+        self.assertEqual(r["b"], (120, 10, 330, 110))
+        self.assertEqual(r["c"][:2], (10, 120))  # does not fit in row 1 -> next row
+        self.assertEqual(r["d"], (10, 230, 330, 330))  # span limited to the column count
+        self.assertEqual(total, 340)
+        self.assertEqual(D.hit(rects, 200, 50), "b")
+        self.assertIsNone(D.hit(rects, 115, 50))
+        self.assertEqual(D.layout([], 3, 300, 100)[1], 20)
+
+    def test_data_and_tile_state(self):
+        clock = [1000.0]
+        data = D.DashData(keep=5, clock=lambda: clock[0])
+        g, _e = D.validate_widget({"type": "gauge", "source": "Meter", "point": "V", "min": "0", "max": "200",
+                                   "unit": "V"})
+        st = D.tile_state(g, data)
+        self.assertEqual((st["status"], st["text"], st["title"]), ("none", "--", "V"))
+        for i in range(8):
+            data.feed("Meter", 990 + i, {"V": 100.0 + i, "On": True, "Name": "abc"})
+        self.assertEqual(len(data.history("Meter", "V")), 5)
+        st = D.tile_state(g, data)
+        self.assertEqual((st["status"], st["text"], st["unit"]), ("ok", "107", "V"))
+        self.assertAlmostEqual(st["frac"], 107 / 200)
+        clock[0] = 1020.0
+        self.assertEqual(D.tile_state(g, data)["status"], "stale")
+        data.feed("Meter", 1021, {}, ok=False)
+        self.assertEqual(D.tile_state(g, data)["status"], "error")
+        lamp, _e = D.validate_widget({"type": "lamp", "source": "Meter", "point": "V", "on_at": "106",
+                                      "on_text": "HIGH", "off_text": "low"})
+        st = D.tile_state(lamp, data, alarm=True)
+        self.assertEqual((st["on"], st["text"], st["alarm"]), (True, "HIGH", True))
+        lamp["on_at"] = "500"
+        self.assertEqual(D.tile_state(lamp, data)["text"], "low")
+        b, _e = D.validate_widget({"source": "Meter", "point": "On"})
+        self.assertEqual(D.tile_state(b, data)["text"], "ON")
+        t, _e = D.validate_widget({"source": "Meter", "point": "Name"})
+        self.assertEqual(D.tile_state(t, data)["text"], "abc")
+        sp, _e = D.validate_widget({"type": "spark", "source": "Meter", "point": "V"})
+        self.assertEqual(len(D.tile_state(sp, data)["hist"]), 5)
+        pts = D.spark_points(data.history("Meter", "V"), 0, 0, 100, 50)
+        self.assertEqual((pts[0], pts[1], pts[-2], pts[-1]), (0, 50, 100, 0))
+        data.forget("Meter")
+        self.assertIsNone(data.value("Meter", "V"))
+
+    def test_format_and_range(self):
+        self.assertEqual(D.fmt_number(5.0), "5")
+        self.assertEqual(D.fmt_number(3.14159), "3.14")
+        self.assertEqual(D.fmt_number(0.012345), "0.012")
+        self.assertEqual(D.fmt_number(1234.56), "1234.6")
+        self.assertEqual(D.fmt_number(2.5, 0), "2")
+        self.assertEqual(D.fmt_number(31.7), "31.7")
+        self.assertEqual(D.fmt_number(31.7, 2), "31.70")
+        w, _e = D.validate_widget({"point": "x"})
+        self.assertEqual(D.gauge_range(w, []), (0.0, 100.0))
+        self.assertEqual(D.gauge_range(w, [(0, 50.0), (1, -10.0)]), (-10.0, 60.0))
+
+    def test_alarm_marks(self):
+        class R:
+            def __init__(self, device, point):
+                self.device, self.point = device, point
+        marks = D.alarm_points([R("", "40001"), R("Pump", "*")])
+        w = {"source": "", "point": "40001"}
+        self.assertTrue(D.in_alarm(w, marks))
+        self.assertTrue(D.in_alarm({"source": "Pump", "point": "Speed"}, marks))
+        self.assertFalse(D.in_alarm({"source": "Meter", "point": "40001"}, marks))
+
+    def test_workspace(self):
+        ws, warn = M.normalize_workspace({"version": 1}, ".")
+        self.assertIsNone(ws["dashboard"])  # older file: the current dashboard stays
+        ws, warn = M.normalize_workspace({"version": 1, "dashboard": {"columns": 4, "widgets": [{"point": "a"}]},
+                                          "windows": {"dashboard": {"open": True, "geometry": "800x500+10+10"}}}, ".")
+        self.assertEqual(ws["dashboard"]["columns"], 4)
+        self.assertEqual(ws["windows"]["dashboard"]["open"], True)
+
+
+class Gui(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        import mbtool as MB
+        cls.MB = MB
+        cls.dir = tempfile.mkdtemp()
+        cls.saved = (MB.SETTINGS_FILE, MB.HOME_SETTINGS)
+        MB.SETTINGS_FILE = os.path.join(cls.dir, "settings.json")  # never touch the user's settings
+        MB.HOME_SETTINGS = os.path.join(cls.dir, "home_settings.json")
+        cls.root = tk.Tk()
+        cls.root.withdraw()
+        cls.app = app = MB.MasterApp(cls.root)
+        app.devices = [M.norm_device({"name": "Meter", "conn": {"mode": "TCP", "host": "127.0.0.1", "port": "1"},
+                                      "unit": "1", "fc": "3", "addr": "0", "qty": "4"})]
+
+    @classmethod
+    def tearDownClass(cls):
+        try:
+            if cls.app.dash_win and cls.app.dash_win.alive():
+                cls.app.dash_win.close()
+            cls.root.destroy()
+        finally:
+            cls.MB.SETTINGS_FILE, cls.MB.HOME_SETTINGS = cls.saved
+
+    def pump(self, sec=0.05):
+        end = time.time() + sec
+        while time.time() < end:
+            self.root.update()
+            time.sleep(0.01)
+
+    def texts(self, cv):
+        return [cv.itemcget(i, "text") for i in cv.find_all() if cv.type(i) == "text"]
+
+    def test_1_add_edit_colours(self):
+        app = self.app
+        win = app.open_dashboard()
+        self.assertIs(app.open_dashboard(), win)
+        self.pump()
+        self.assertTrue(any("No widgets yet" in t for t in self.texts(win.cv)))
+        dlg = win.add()
+        dlg.v["source"].set("Meter")
+        dlg._fill_points()
+        self.assertIn("Address 1", dlg.cb_pt.cget("values"))
+        dlg.v["point"].set("")
+        self.assertFalse(dlg.ok())  # no point yet
+        self.assertTrue(dlg.w.winfo_exists())
+        dlg.v["point"].set("Address 1")
+        dlg.v["type"].set(D.TYPE_LABELS["gauge"])
+        dlg.v["min"].set("0")
+        dlg.v["max"].set("500")
+        dlg.v["title"].set("Pressure")
+        dlg.cvar["bg"].set("#ffffff")
+        dlg.cvar["value"].set("#fefefe")
+        self.assertIn("Hard to read", dlg.l_contrast.cget("text"))
+        dlg.fix_contrast()
+        self.assertEqual(dlg.cvar["value"].get(), "#111111")
+        self.assertEqual(dlg.l_contrast.cget("text"), "")
+        dlg.cvar["accent"].set("oops")
+        self.assertIn("Not a colour", dlg.l_contrast.cget("text"))
+        self.assertFalse(dlg.ok())
+        dlg.cvar["accent"].set("#ff8800")
+        self.assertTrue(dlg.ok())
+        w = app.cfg["dashboard"]["widgets"][0]
+        self.assertEqual((w["source"], w["point"], w["type"], w["title"]), ("Meter", "1", "gauge", "Pressure"))
+        self.assertEqual((w["colors"]["bg"], w["colors"]["accent"]), ("#ffffff", "#ff8800"))
+        saved = json.load(open(self.MB.SETTINGS_FILE, encoding="utf-8"))
+        self.assertEqual(saved["dashboard"]["widgets"][0]["colors"]["accent"], "#ff8800")
+        # values arrive through the app's normal feed (no polling of its own)
+        app.feed("Meter", time.time(), {"0": 7, "1": 250}, ok=True)
+        win.draw()
+        self.assertIn("250", self.texts(win.cv))
+        self.assertIn("ff8800", " ".join(win.cv.itemcget(i, "outline") for i in win.cv.find_all()
+                                         if win.cv.type(i) == "arc"))
+        # an alarm on that point marks the tile
+        rule, errs = M.validate_rule({"device": "Meter", "point": "1", "when": "above", "value": 100})
+        self.assertEqual(errs, {})
+        app.alarms.set_rules([rule])
+        app.feed("Meter", time.time(), {"0": 7, "1": 260}, ok=True)
+        app.alarms.tick(time.time() + 5)
+        win.draw()
+        self.assertIn("ALARM", self.texts(win.cv))
+        app.alarms.set_rules([])
+        # edit keeps the id, page colour and theme
+        win.sel = w["id"]
+        dlg = win.edit()
+        dlg.v["type"].set(D.TYPE_LABELS["lamp"])
+        dlg.v["on_text"].set("RUN")
+        dlg.use_theme()
+        self.assertTrue(dlg.ok())
+        w2 = app.cfg["dashboard"]["widgets"][0]
+        self.assertEqual((w2["id"], w2["type"]), (w["id"], "lamp"))
+        self.assertEqual(w2["colors"], D.theme_colors(win.themevar.get()))
+        win.draw()
+        self.assertIn("RUN", self.texts(win.cv))
+
+    def test_2_order_theme_workspace(self):
+        app = self.app
+        win = app.open_dashboard()
+        first = app.cfg["dashboard"]["widgets"][0]["id"]
+        win.sel = first
+        win.duplicate()
+        ids = [x["id"] for x in app.cfg["dashboard"]["widgets"]]
+        self.assertEqual(len(ids), 2)
+        win.move(-1)
+        self.assertEqual([x["id"] for x in app.cfg["dashboard"]["widgets"]], ids[::-1])
+        win.colvar.set("2")
+        win.hvar.set("Large")
+        win._layout_changed()
+        self.assertEqual((app.cfg["dashboard"]["columns"], app.cfg["dashboard"]["tile_h"]), (2, 200))
+        win.themevar.set("Control room")
+        win.apply_theme()
+        self.assertEqual(app.cfg["dashboard"]["page"], D.THEMES["Control room"]["page"])
+        self.assertTrue(all(x["colors"] == D.theme_colors("Control room") for x in app.cfg["dashboard"]["widgets"]))
+        path = os.path.join(self.dir, "dash.mbw")
+        app.save_workspace(path=path)
+        keep = json.loads(json.dumps(app.cfg["dashboard"]))
+        win.remove()
+        win.sel = app.cfg["dashboard"]["widgets"][0]["id"]
+        win.remove()
+        self.assertEqual(app.cfg["dashboard"]["widgets"], [])
+        app.open_workspace(path)
+        self.pump()
+        self.assertEqual(app.cfg["dashboard"], keep)
+        self.assertTrue(app.dash_win and app.dash_win.alive())  # it was open when saved
+        win = app.dash_win
+        win.draw()
+        self.assertEqual(len(win.rects), 2)
+
+    def test_3_close(self):
+        app = self.app
+        win = app.open_dashboard()
+        self.pump(0.6)
+        self.assertIsNotNone(win.job)
+        win.close()
+        self.assertFalse(win.alive())
+        self.assertIsNone(win.job)
+        self.pump(0.6)  # no redraw job of a closed window may still run
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,5 +1,6 @@
 """MasterApp: the main window - toolbar, poll tabs, Poll 1 connection and polling, menus, settings, workspaces and the message queue that worker threads report through."""
 from .common import *  # noqa: F401,F403 - shared imports, settings, constants and helpers
+import dashboard
 
 
 AI_AMBER = "#ffc247"
@@ -46,6 +47,9 @@ class MasterApp:
         self.ai = self.ai_win = None  # AI Assist: in-process MCP server controller / window
         self.help_win = None          # F1 manual
         self.busmap_win = None        # Tools > Bus map (Ctrl+M)
+        self.dash_win = None          # Tools > Dashboard (Ctrl+D)
+        self.dash_data = dashboard.DashData()  # latest value + short history of every point read
+        self.cfg["dashboard"] = mon.norm_dashboard(self.cfg.get("dashboard"))[0]
         self.cfg["busmap"] = mon.norm_busmap(self.cfg.get("busmap"))[0]
         self.cfg["busmap_ui"] = mon.norm_busmap_ui(self.cfg.get("busmap_ui"))
         self.cfg["help"] =dict(DEFAULTS["help"], **{k: v for k, v in self.cfg.get("help", {}).items()
@@ -149,6 +153,7 @@ class MasterApp:
                         ("<F9>", self.open_sim), ("<F10>", self.open_trend), ("<F11>", self.open_devices),
                         ("<F12>", self.open_ai), ("<Control-l>", self.toggle_log), ("<Control-s>", self.save_workspace),
                         ("<Control-o>", self.open_workspace), ("<Control-m>", self.open_busmap),
+                        ("<Control-d>", self.open_dashboard),
                         ("<Control-t>", self.new_poll_tab), ("<Control-w>", self.close_active_tab),
                         ("<Control-Next>", lambda: self.next_poll_tab(1)),
                         ("<Control-Prior>", lambda: self.next_poll_tab(-1)),
@@ -207,6 +212,8 @@ class MasterApp:
         ttk.Separator(tb, orient="vertical").pack(side="left", fill="y", padx=6)
         self.b_trend = b("Trend", self.open_trend, "Trend graph of selected points over time   (F10)")
         self.b_alerts = b("Alerts", self.open_alerts, "Alarm rules, active alarms and the event log")
+        self.b_dash = b("Dashboard", self.open_dashboard, "Big values, gauges, lamps and sparklines of the main\n"
+                                                         "window and the devices on one page   (Ctrl+D)")
         self.badge = tk.Label(tb, text="", bg=COL["bad"], fg="white", font=self.root._mb_fonts[1] if hasattr(
             self.root, "_mb_fonts") else None, padx=4)
         Tooltip(self.badge, "Active alarms - click to open the Alerts window")
@@ -1159,6 +1166,7 @@ class MasterApp:
     def feed(self, source, t, values, ok=True):
         """Every poll result of the main window ('') or a device ends here (Tk thread): alarms + trend."""
         events = self.alarms.update(source, values, ok, now=t)
+        self.dash_data.feed(source, t, values, ok)
         if source == self.trend_cfg["source"] and self.trend_buf.series:
             if ok:
                 self.trend_buf.add_sample(t, values)
@@ -1450,6 +1458,7 @@ class MasterApp:
                              ("Write...", "F6", self.open_write), ("Presets...", "F7", self.open_presets),
                              ("Traffic monitor", "F8", self.open_traffic), ("Slave simulator", "F9", self.open_sim),
                              (None, None, None), ("Trend", "F10", self.open_trend), ("Alerts", "", self.open_alerts),
+                             ("Dashboard", "Ctrl+D", self.open_dashboard),
                              ("Devices", "F11", self.open_devices), ("Bus map...", "Ctrl+M", self.open_busmap),
                              ("Data export (MQTT / database)...", "", self.open_export),
                              (None, None, None),
@@ -1640,6 +1649,39 @@ class MasterApp:
             self.traffic_win.select_source(src)
         if self.alerts_win and self.alerts_win.alive() and self.alerts_win.cur is None:
             self.alerts_win.new_rule(device=src)
+
+    def open_dashboard(self):
+        if self.dash_win and self.dash_win.alive():
+            self.dash_win.w.deiconify()
+            self.dash_win.w.lift()
+            return self.dash_win
+        self.dash_win = DashboardWindow(self)
+        return self.dash_win
+
+    def set_dashboard(self, d, save=True, redraw=True):
+        """Replace the dashboard (layout, widgets, colours), normalised; redraw the window when open."""
+        self.cfg["dashboard"] = mon.norm_dashboard(json.loads(json.dumps(d)))[0]
+        if save:
+            save_settings(self.cfg)
+        if redraw and self.dash_win and self.dash_win.alive():
+            self.dash_win.reload()
+
+    def point_range(self, src, key):
+        """(min, max) allowed by the preset point behind a source / key, or (None, None)."""
+        pr = None
+        if src == "":
+            pr = self.preset["obj"] if self.preset else None
+        else:
+            dv = self.dev_by_name(src)
+            if dv and dv["preset"]:
+                try:
+                    pr, _d = self.device_preset(dv)
+                except (OSError, ValueError, PresetError):
+                    pr = None
+        p = next((p for p in pr.points if p.name == key), None) if pr else None
+        if p is None:
+            return None, None
+        return p.min, p.max
 
     def open_trend(self):
         if self.trend_win and self.trend_win.alive():
@@ -2340,7 +2382,7 @@ class MasterApp:
 
     # ---------- workspace ----------
     WIN_ATTRS = {"trend": "trend_win", "alerts": "alerts_win", "devices": "devices_win", "traffic": "traffic_win",
-                 "busmap": "busmap_win"}
+                 "busmap": "busmap_win", "dashboard": "dash_win"}
 
     def gather_workspace(self):
         ws = mon.new_workspace()
@@ -2385,6 +2427,7 @@ class MasterApp:
         ws["log_file"] = getattr(self, "last_log_path", "") or ""
         ws["ai"] = mon.norm_ai_settings(self.cfg["ai"])  # sharing options only, never the token
         ws["busmap"] = json.loads(json.dumps(self.cfg["busmap"]))  # Tools > Bus map, next to the devices
+        ws["dashboard"] = json.loads(json.dumps(self.cfg["dashboard"]))  # Tools > Dashboard
         return ws
 
     def save_workspace(self, as_new=False, path=None):
@@ -2502,6 +2545,8 @@ class MasterApp:
             self.ai_win.reload()
         if ws.get("busmap") is not None:  # older workspaces have none: the current map stays
             self.set_busmap(ws["busmap"], save=False)
+        if ws.get("dashboard") is not None:  # older workspaces have none: the current dashboard stays
+            self.set_dashboard(ws["dashboard"], save=False)
         tr = ws["trend"]
         self.trend_cfg["window"], self.trend_cfg["ymode"] = tr["window"], tr["ymode"]
         self.trend_cfg["keep"], self.trend_cfg["ymin"], self.trend_cfg["ymax"] = tr["keep"], tr["ymin"], tr["ymax"]
@@ -2516,7 +2561,7 @@ class MasterApp:
             except tk.TclError:
                 pass
         openers = {"trend": self.open_trend, "alerts": self.open_alerts, "devices": self.open_devices,
-                   "traffic": self.open_traffic, "busmap": self.open_busmap}
+                   "traffic": self.open_traffic, "busmap": self.open_busmap, "dashboard": self.open_dashboard}
         for name, attr in self.WIN_ATTRS.items():
             win = getattr(self, attr)
             info = wins.get(name)
@@ -2562,6 +2607,8 @@ class MasterApp:
             self.sim.close()
         if self.busmap_win and self.busmap_win.alive():
             self.busmap_win.close()  # cancels its after() jobs and keeps the map in cfg
+        if self.dash_win and self.dash_win.alive():
+            self.dash_win.close()  # cancels its redraw job; the dashboard itself lives in cfg
         try:
             self.cfg["geometry"] = self.root.geometry()
         except tk.TclError:
@@ -2594,6 +2641,7 @@ class _Recorder:
 # Names from sibling modules, imported last so that the modules can refer to each other.
 from .ai_ui import AiAssistWindow, AiShare  # noqa: E402
 from .busmap_ui import BusMapWindow  # noqa: E402
+from .dashboard_ui import DashboardWindow  # noqa: E402
 from .cli import main  # noqa: E402
 from .devices import DevicesWindow  # noqa: E402
 from .dialogs import LogOptionsDialog, MultiColumnsDialog, SetupDialog, WriteDialog  # noqa: E402

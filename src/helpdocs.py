@@ -200,7 +200,7 @@ CONTEXT_TOPICS = {
     "write": "write-dialog", "inspector": "inspector", "traffic": "traffic-monitor", "preset": "preset-view",
     "preset.editor": "preset-editor", "trend": "trend", "alerts": "alerts", "devices": "devices",
     "devices.tabs": "devices-tabs", "devices.scan": "devices-tabs", "devices.cycle": "plc-cycle", "devices.health": "bus-health", "report": "commission-report", "export": "data-export", "updates": "updates",
-    "bus.map": "bus-map",
+    "bus.map": "bus-map", "dashboard": "dashboard",
     "log": "logging", "workspace": "workspace", "slavesim": "slave-sim", "slavesim.faults": "sim-faults", "ai": "ai-assist",
     "error.timeout": "trouble-no-response", "error.crc": "trouble-crc", "error.exception": "exceptions",
     "error.busy": "trouble-port-busy",
