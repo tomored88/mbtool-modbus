@@ -397,6 +397,35 @@ def add_pages(dash, pages, replace=False):
     return added, len(pages) - added
 
 
+def merge_pages(dash, pages, mode="add"):
+    """Put pages into a dashboard (in place). mode 'add' / 'replace': see add_pages. 'replace_pages': a page whose
+    name matches an existing page (case ignored) takes its place; the others are added at the end.
+    -> (pages changed or added, pages left out)."""
+    if mode != "replace_pages":
+        return add_pages(dash, pages, replace=mode == "replace")
+    by_name = {p["name"].lower(): i for i, p in enumerate(dash["pages"])}
+    new, swapped, first = [], 0, None
+    for pg in pages:
+        i = by_name.get(pg["name"].lower())
+        if i is None:
+            new.append(pg)
+            continue
+        old_ids = {w["id"] for w in dash["pages"][i]["widgets"]}
+        ids = all_ids(dash) - old_ids
+        pg = json_copy(pg)
+        pg["name"] = dash["pages"][i]["name"]
+        for w in pg["widgets"]:
+            w["id"] = next_id(ids)
+            ids.add(w["id"])
+        dash["pages"][i] = pg
+        swapped += 1
+        first = i if first is None else min(first, i)
+    added, left = add_pages(dash, new) if new else (0, 0)
+    if first is not None:
+        dash["active"] = first
+    return swapped + added, left
+
+
 def json_copy(x):
     return json.loads(json.dumps(x))
 

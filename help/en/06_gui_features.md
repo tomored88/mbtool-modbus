@@ -174,7 +174,7 @@ Open it from **Tools > Dashboard** (Ctrl+D) or the **Dashboard** button on the t
 - Edit, move or remove any widget afterwards. A value with more than two states (an enum) is shown as its number
 
 **View mode (a screen only for watching)**
-- **View mode** (toolbar, F11, or right-click) shows only the tiles, full screen: no toolbar, no page tabs, and the tiles cannot be selected or edited. Right-click > **In a window** keeps the window size instead
+- **View mode** (the button at the right end of the page tabs, F11, or right-click) shows only the tiles, full screen: no toolbar, no page tabs, and the tiles cannot be selected or edited. Right-click > **In a window** keeps the window size instead
 - ← → (or Page Up / Page Down, Ctrl+PgUp / Ctrl+PgDn) switch pages; the page name and number show in the bottom-right corner. Right-click lists the pages. **Switch pages every** keeps working
 - **Esc** (or F11, or right-click > Exit view mode) goes back to editing. The view mode is not saved: the dashboard always opens ready to edit
 
