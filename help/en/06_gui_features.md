@@ -136,7 +136,7 @@ Plots values over time. Up to 16 lines can be selected (by preset point name or 
 - **Keep:** how many samples are kept in memory (20,000 up to 250,000). A longer history uses more memory. Min, Max and Keep are saved in the workspace ([[workspace]])
 
 ## Dashboard (Ctrl+D)
-<!-- id: dashboard | category: Program features | keywords: dashboard, overview, ctrl+d, widget, gauge, bar, lamp, status light, sparkline, big number, colour, color, theme, text, font, contrast, hmi -->
+<!-- id: dashboard | category: Program features | keywords: dashboard, overview, pages, page, tabs, rotate, switch pages, ctrl+d, widget, gauge, bar, lamp, status light, sparkline, big number, colour, color, theme, text, font, contrast, hmi -->
 Open it from **Tools > Dashboard** (Ctrl+D) or the **Dashboard** button on the toolbar. It puts values of the main window and of every device in the Devices window ([[devices]]) on one page, with big numbers that can be read from a distance - handy during commissioning or to show a customer. The dashboard **adds no polling**: it shows what mbtool already reads, so the RS-485 bus load does not change.
 
 **Widget types**
@@ -157,6 +157,14 @@ Open it from **Tools > Dashboard** (Ctrl+D) or the **Dashboard** button on the t
 - **Use theme** puts a ready-made set (Dark, Light, Control room, High contrast) on the widget being edited. **Apply to all** on the toolbar recolours the page and **every** widget (your own colours are replaced). **Page...** sets the page background
 - When text and background differ by less than 3:1 a "Hard to read" warning appears: **Fix contrast** turns the text black or white, whichever reads better
 - A new widget starts with the colours of the selected widget
+
+**Pages**
+- The tab strip under the toolbar shows every page with its number of widgets. Click a tab to switch, Ctrl+PgUp / Ctrl+PgDn go to the previous / next page, **+** adds a page (up to 20 pages, 64 widgets each)
+- Double-click a tab to rename it. Right-click a tab for Rename, Duplicate page (copies the whole page), Move left/right and Delete page (the last page cannot be deleted)
+- Columns, Tiles, Page... and **Apply to all** act on the page shown, so every page can have its own layout and colours
+- Right-click a widget, **Move to page** moves it to another page (or to a New page)
+- **Switch pages every:** shows the pages one after another every 5 to 60 s - for a screen left running on site. It pauses while a widget is being edited
+- A one-page dashboard from version 1.5.0 opens as before and becomes page 1
 
 **Tile status:** the top-right corner shows **no data** (never read), **stale** (no new value for more than 10 s) or **no reply** (the latest read failed), and the number is dimmed. When an alert rule of that point is in ALARM ([[alerts]]) the tile gets a frame and the number turns the Alarm colour.
 
