@@ -79,7 +79,7 @@ Overview on 3 pages with screenshots: [feature sheet (English)](https://github.c
   terminators, bias); it estimates propagation delay, recommended max baud, critical length, unit loads and voltage drop,
   lists wiring warnings, and animates a request / response travelling along the line (or follows the real traffic).
   The program cannot see the wiring - the numbers are only as good as the map you enter. CLI: `python src/mbtool.py busmap map.json`.
-- **Dashboard** (Tools > Dashboard, Ctrl+D): big values, gauges, bars, lamps and sparklines of the main window and every device, on several pages (tabs, optional automatic page switching); every widget has its own colours (background, title and value text, accent, track, lamp off, alarm), four themes and a contrast check. Adds no polling.
+- **Dashboard** (Tools > Dashboard, Ctrl+D): big values, gauges, bars, lamps and sparklines of the main window and every device, on several pages (tabs, optional automatic page switching), built for you with **Auto build** (one page per device, widget type from the preset) and shown full screen in **View mode** (only the tiles, no editing); every widget has its own colours (background, title and value text, accent, track, lamp off, alarm), four themes and a contrast check. Adds no polling.
 - **Presets:** JSON register maps per device (`presets/`, 30 library files for meters, drives, inverters, sensors,
   I/O, level / pressure / flow). **Every library preset is UNVERIFIED** - they were written from public manuals and
   never tested on a real device. Compare the values with the device display before trusting them.
@@ -251,7 +251,7 @@ Microsoft Defender แล้ว) กด **More info** แล้วกด **Run a
 - **แผนผังบัส RS-485 (Ctrl+M):** ความยาวสาย baud ที่แนะนำ unit load และภาพเคลื่อนไหว
 - **Slave จำลอง (F9):** ค่าขยับได้ และจำลองความผิดพลาด (ไม่ตอบ, ตอบช้า, CRC เสีย ฯลฯ)
 - **ส่งข้อมูลออก:** MQTT และ SQLite, บันทึก log CSV, กราฟ Trend, แจ้งเตือน
-- **Dashboard (Ctrl+D):** ตัวเลขใหญ่ เกจ แถบ ไฟสถานะ กราฟเล็ก จากหลายอุปกรณ์ แบ่งได้หลายหน้าและสลับหน้าอัตโนมัติ ปรับสีวิดเจ็ตและตัวอักษรได้
+- **Dashboard (Ctrl+D):** ตัวเลขใหญ่ เกจ แถบ ไฟสถานะ กราฟเล็ก จากหลายอุปกรณ์ แบ่งได้หลายหน้าและสลับหน้าอัตโนมัติ สร้างหน้าให้อัตโนมัติจาก preset (Auto build) และโหมดดูอย่างเดียวแบบเต็มจอ (View mode) ปรับสีวิดเจ็ตและตัวอักษรได้
 - **รายงานส่งมอบงาน:** HTML / PDF ภาษาไทยหรืออังกฤษ
 - **คู่มือในโปรแกรม (F1):** ภาษาไทยและอังกฤษ 89 หัวข้อ
 - **AI (F12):** MCP server ให้ Claude, ChatGPT Desktop และ AI อื่นที่รองรับ MCP อ่านค่าอุปกรณ์ได้
