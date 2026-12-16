@@ -55,10 +55,10 @@ T = {
             ("RS-485 bus map (Ctrl+M)", ["Draw the line: order, cable and stub lengths, terminators",
                                          "Max baud for the length, unit loads, voltage drop",
                                          "Animation of a request and the answer on the wire"]),
-            ("Trend, dashboard, alerts, log", ["Trend graph (F10): up to 16 lines, up to 24 h, fixed Y min / max",
-                                    "Dashboard (Ctrl+D): pages built for you (Auto build), full-screen View mode, your own colours",
-                                    "Alerts: high / low limits with sound",
-                                    "CSV log per device, daily or by size, Excel-ready"]),
+            ("Dashboard (Ctrl+D)", ["Big values, gauges, bars, lamps and sparklines from every device, on several pages",
+                                    "Auto build: a page per device, the widget picked from the preset",
+                                    "View mode: full screen, only the tiles, pages switch by themselves",
+                                    "Or ask an AI for the pages: it proposes, you Apply"]),
         ],
         "cards3": [
             ("MQTT / database export", ["Every reading to an MQTT broker (JSON or one topic per point)",
@@ -67,18 +67,23 @@ T = {
             ("Commissioning report", ["One click: HTML + PDF, English or Thai",
                                       "Devices, error types, response times, values, cycle time",
                                       "Health test, bus map and sign-off boxes"]),
+            ("Trend, alerts and log", ["Trend graph (F10): up to 16 lines, up to 24 h, fixed Y min / max",
+                                       "Alerts: high / low limits with sound",
+                                       "CSV log per device, daily or by size, Excel-ready"]),
             ("Manual (F1)", ["89 topics in Thai and English - switch at any time",
                              "F1 on any field opens its topic", "Error messages link to 'what does it mean'"]),
         ],
         "ai_h": "Let an AI analyse the device (F12 AI Assist)",
         "ai_rows": [("Share the live connection", "MCP server in the program: the AI reads the connected device; token, read-only"),
                     ("Copy a report", "Diagnostic report to paste into any AI chat"),
+                    ("AI builds the dashboard", "Ask for the pages you want: the AI proposes them, mbtool shows every "
+                                                "widget and nothing changes until you click Apply"),
                     ("MCP server", "mbtool-cli.exe mcp - 38 tools for Claude and other MCP clients "
-                                   "(scan, read, health test, bus calculator, AI-built dashboards you approve ...)")],
+                                   "(scan, read, health test, bus calculator, dashboard ...)")],
         "ai_th": ("Option", "What it does"),
         "ai_note": "Security: this PC only by default, every write refused unless you allow it, lock-out after wrong tokens, every call logged.",
         "keys": [("F1", "Manual"), ("F3", "Connection"), ("F4", "Inspector"), ("F6", "Write"), ("F9", "Simulator"),
-                 ("F11", "Devices"), ("Ctrl+M", "Bus map"), ("F12", "AI Assist")],
+                 ("F11", "Devices"), ("Ctrl+M", "Bus map"), ("Ctrl+D", "Dashboard"), ("F12", "AI Assist")],
         "inst_h": "Install and use",
         "inst": ["<b>mbtool-setup.exe</b> - installer, choose the folder, no admin rights",
                  "<b>mbtool-portable.zip</b> - unzip and run, data in one folder (USB stick)",
@@ -100,7 +105,8 @@ T = {
         "shots": [("main", "Main window", "Live register table: every register as several data types side by side"),
                   ("devices", "Devices", "Five devices on one RS-485 line, one tab each, error types and response times"),
                   ("health", "Bus health test", "Real response times per device, recommended timeout and gap, expected cycle"),
-                  ("busmap", "RS-485 bus map", "Cable lengths, terminators and a request travelling to a device and back")],
+                  ("busmap", "RS-485 bus map", "Cable lengths, terminators and a request travelling to a device and back"),
+                  ("dashboard", "Dashboard", "Gauges, big values, bars and sparklines from several devices on one page")],
         "shots_note": "Captured from mbtool with the built-in demo devices (simulated, no hardware).",
     },
     "th": {
@@ -140,10 +146,10 @@ T = {
             ("แผนผังบัส RS-485 (Ctrl+M)", ["วาดสาย: ลำดับ ความยาวสาย สายแยก terminator",
                                           "baud สูงสุดตามความยาว unit load แรงดันตก",
                                           "ภาพเคลื่อนไหวคำขอและคำตอบบนสาย"]),
-            ("Trend แดชบอร์ด แจ้งเตือน และ log", ["กราฟ Trend (F10): สูงสุด 16 เส้น ย้อนหลังถึง 24 ชม. กำหนดแกน Y min / max ได้",
-                                        "Dashboard (Ctrl+D): สร้างหน้าอัตโนมัติ (Auto build) โหมดดูเต็มจอ ปรับสีเองได้",
-                                        "Alerts: เกณฑ์สูง / ต่ำ พร้อมเสียง",
-                                        "Log CSV แยกอุปกรณ์ รายวันหรือตามขนาด เปิดใน Excel ได้"]),
+            ("แดชบอร์ด (Ctrl+D)", ["ตัวเลขใหญ่ เกจ แถบ ไฟสถานะ กราฟเล็ก จากทุกอุปกรณ์ แบ่งได้หลายหน้า",
+                                  "Auto build: สร้างหน้าละอุปกรณ์ เลือกชนิดวิดเจ็ตจาก preset ให้",
+                                  "View mode: เต็มจอ เห็นแต่ค่า สลับหน้าเองอัตโนมัติ",
+                                  "หรือสั่ง AI ออกแบบหน้า: AI เสนอ คุณกด Apply"]),
         ],
         "cards3": [
             ("ส่งข้อมูลออก MQTT / ฐานข้อมูล", ["ส่งทุกค่าไป MQTT broker (JSON หรือแยก topic ต่อจุด)",
@@ -152,18 +158,24 @@ T = {
             ("รายงานส่งมอบงาน", ["กดครั้งเดียวได้ HTML + PDF ภาษาไทยหรืออังกฤษ",
                                 "อุปกรณ์ ชนิด error เวลาตอบ ค่าที่อ่านได้ เวลารอบ",
                                 "ผลทดสอบสุขภาพบัส แผนผังบัส และช่องลงนาม"]),
+            ("Trend แจ้งเตือน และ log", ["กราฟ Trend (F10): สูงสุด 16 เส้น ย้อนหลังถึง 24 ชม. กำหนดแกน Y min / max ได้",
+                                        "Alerts: เกณฑ์สูง / ต่ำ พร้อมเสียง",
+                                        "Log CSV แยกอุปกรณ์ รายวันหรือตามขนาด เปิดใน Excel ได้"]),
             ("คู่มือในโปรแกรม (F1)", ["89 หัวข้อ ภาษาไทยและอังกฤษ สลับได้ตลอด",
                                      "กด F1 ที่ช่องไหนก็เปิดหัวข้อของช่องนั้น", "ข้อความ error มีลิงก์ \"ความหมายคืออะไร\""]),
         ],
         "ai_h": "ให้ AI ช่วยวิเคราะห์ (F12 AI Assist)",
         "ai_rows": [("แชร์การเชื่อมต่อสด", "เซิร์ฟเวอร์ MCP ในโปรแกรม ให้ AI อ่านอุปกรณ์ที่ต่ออยู่ มี token อ่านอย่างเดียว"),
                     ("คัดลอกรายงาน", "รายงานวินิจฉัยไปวางใน AI ตัวไหนก็ได้"),
+                    ("ให้ AI สร้างแดชบอร์ด", "บอกว่าอยากได้หน้าแบบไหน AI เสนอมา mbtool แสดงทุกวิดเจ็ตให้ดู "
+                                             "ไม่มีอะไรเปลี่ยนจนกว่าคุณกด Apply"),
                     ("MCP server", "mbtool-cli.exe mcp - 38 เครื่องมือ สำหรับ Claude และ AI อื่นที่รองรับ MCP "
-                                   "(สแกน อ่าน ทดสอบบัส คำนวณรอบ ให้ AI สร้างแดชบอร์ดโดยคุณอนุมัติ ...)")],
+                                   "(สแกน อ่าน ทดสอบบัส คำนวณรอบ แดชบอร์ด ...)")],
         "ai_th": ("ทางเลือก", "ทำอะไร"),
         "ai_note": "ความปลอดภัย: ค่าเริ่มต้นรับเฉพาะเครื่องนี้ ปฏิเสธการเขียนจนกว่าคุณอนุญาต ล็อกเมื่อ token ผิดซ้ำ บันทึกทุกการเรียกใช้",
         "keys": [("F1", "คู่มือ"), ("F3", "ตั้งค่าเชื่อมต่อ"), ("F4", "ตัวตรวจค่า"), ("F6", "เขียนค่า"),
-                 ("F9", "Slave จำลอง"), ("F11", "Devices"), ("Ctrl+M", "แผนผังบัส"), ("F12", "AI Assist")],
+                 ("F9", "Slave จำลอง"), ("F11", "Devices"), ("Ctrl+M", "แผนผังบัส"), ("Ctrl+D", "แดชบอร์ด"),
+                 ("F12", "AI Assist")],
         "inst_h": "ติดตั้งและใช้งาน",
         "inst": ["<b>mbtool-setup.exe</b> ตัวติดตั้ง เลือกโฟลเดอร์เองได้ ไม่ต้องสิทธิ์ admin",
                  "<b>mbtool-portable.zip</b> แตกไฟล์แล้วรันได้เลย ข้อมูลอยู่ในโฟลเดอร์เดียว (ใส่ USB ได้)",
@@ -185,7 +197,8 @@ T = {
         "shots": [("main", "หน้าต่างหลัก", "ตารางค่าแบบเรียลไทม์ แสดงทุก register เป็นหลายชนิดข้อมูลพร้อมกัน"),
                   ("devices", "หน้าต่าง Devices", "5 อุปกรณ์บนสาย RS-485 เส้นเดียว แยกแท็บละตัว พร้อมชนิด error และเวลาตอบ"),
                   ("health", "ทดสอบสุขภาพบัส", "เวลาตอบจริงของแต่ละอุปกรณ์ ค่า timeout / gap ที่แนะนำ และเวลารอบที่คาด"),
-                  ("busmap", "แผนผังบัส RS-485", "ความยาวสาย terminator และภาพคำขอวิ่งไปหาอุปกรณ์แล้วตอบกลับ")],
+                  ("busmap", "แผนผังบัส RS-485", "ความยาวสาย terminator และภาพคำขอวิ่งไปหาอุปกรณ์แล้วตอบกลับ"),
+                  ("dashboard", "แดชบอร์ด", "เกจ ตัวเลขใหญ่ แถบ และกราฟเล็ก จากหลายอุปกรณ์ในหน้าเดียว")],
         "shots_note": "ถ่ายจาก mbtool โดยใช้ Demo devices ที่มีในโปรแกรม (อุปกรณ์จำลอง ไม่ต้องมีฮาร์ดแวร์)",
     },
 }
@@ -206,11 +219,12 @@ header p { margin:1mm 0 0; font-size:10pt; opacity:.92; }
 .sec { display:flex; align-items:center; gap:3mm; font-size:11.5pt; font-weight:700; color:var(--ink); margin-top:1mm; }
 .sec:after { content:""; flex:1; border-top:1.5px solid var(--line); }
 .grid { display:grid; grid-template-columns:1fr 1fr 1fr; gap:3.2mm; }
+.grid.four { grid-template-columns:1fr 1fr 1fr 1fr; }
 .card { border:1px solid var(--line); border-radius:2.5mm; padding:3mm 3.5mm; background:#fff; }
 .card h2 { margin:0 0 1.4mm; font-size:10.8pt; color:var(--blue); }
 .card ul { margin:0; padding-left:4mm; font-size:8.9pt; line-height:1.45; }
 .card li { margin:0 0 .6mm; }
-.keys { display:grid; grid-template-columns:repeat(8,1fr); gap:2mm; }
+.keys { display:grid; grid-template-columns:repeat(9,1fr); gap:2mm; }
 .key { background:var(--soft); border-radius:2mm; padding:1.8mm 1.5mm; font-size:7.8pt; text-align:center; }
 .key b { display:block; color:var(--blue); font-size:9.5pt; }
 h3 { margin:0 0 1.6mm; font-size:10.5pt; }
@@ -230,7 +244,7 @@ code { font-family:Consolas,monospace; font-size:8pt; }
 .shots { display:flex; flex-direction:column; gap:3mm; }
 .shot { display:grid; grid-template-columns:112mm 1fr; gap:4mm; align-items:center; border:1px solid var(--line);
         border-radius:2.5mm; padding:2.5mm 3.5mm 2.5mm 2.5mm; background:#fff; }
-.shot img { width:112mm; max-height:55mm; object-fit:contain; object-position:left center; display:block;
+.shot img { width:112mm; max-height:40mm; object-fit:contain; object-position:left center; display:block;
             border:1px solid var(--line); border-radius:1.5mm; }
 .shot h2 { margin:0 0 1.4mm; font-size:11pt; color:var(--blue); }
 .shot p { margin:0; font-size:9pt; line-height:1.5; color:var(--ink); }
@@ -248,7 +262,7 @@ def e(s):
 
 
 def cards(items):
-    return '<div class="grid">' + "".join(
+    return f'<div class="grid{" four" if len(items) == 4 else ""}">' + "".join(
         f'<div class="card"><h2>{e(h)}</h2><ul>' + "".join(f"<li>{e(x)}</li>" for x in lis) + "</ul></div>"
         for h, lis in items) + "</div>"
 
