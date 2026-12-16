@@ -73,8 +73,8 @@ T = {
         "ai_h": "Let an AI analyse the device (F12 AI Assist)",
         "ai_rows": [("Share the live connection", "MCP server in the program: the AI reads the connected device; token, read-only"),
                     ("Copy a report", "Diagnostic report to paste into any AI chat"),
-                    ("MCP server", "mbtool-cli.exe mcp - 34 tools for Claude and other MCP clients "
-                                   "(scan, read, health test, bus calculator, manual ...)")],
+                    ("MCP server", "mbtool-cli.exe mcp - 38 tools for Claude and other MCP clients "
+                                   "(scan, read, health test, bus calculator, AI-built dashboards you approve ...)")],
         "ai_th": ("Option", "What it does"),
         "ai_note": "Security: this PC only by default, every write refused unless you allow it, lock-out after wrong tokens, every call logged.",
         "keys": [("F1", "Manual"), ("F3", "Connection"), ("F4", "Inspector"), ("F6", "Write"), ("F9", "Simulator"),
@@ -158,8 +158,8 @@ T = {
         "ai_h": "ให้ AI ช่วยวิเคราะห์ (F12 AI Assist)",
         "ai_rows": [("แชร์การเชื่อมต่อสด", "เซิร์ฟเวอร์ MCP ในโปรแกรม ให้ AI อ่านอุปกรณ์ที่ต่ออยู่ มี token อ่านอย่างเดียว"),
                     ("คัดลอกรายงาน", "รายงานวินิจฉัยไปวางใน AI ตัวไหนก็ได้"),
-                    ("MCP server", "mbtool-cli.exe mcp - 34 เครื่องมือ สำหรับ Claude และ AI อื่นที่รองรับ MCP "
-                                   "(สแกน อ่าน ทดสอบบัส คำนวณรอบ คู่มือ ...)")],
+                    ("MCP server", "mbtool-cli.exe mcp - 38 เครื่องมือ สำหรับ Claude และ AI อื่นที่รองรับ MCP "
+                                   "(สแกน อ่าน ทดสอบบัส คำนวณรอบ ให้ AI สร้างแดชบอร์ดโดยคุณอนุมัติ ...)")],
         "ai_th": ("ทางเลือก", "ทำอะไร"),
         "ai_note": "ความปลอดภัย: ค่าเริ่มต้นรับเฉพาะเครื่องนี้ ปฏิเสธการเขียนจนกว่าคุณอนุญาต ล็อกเมื่อ token ผิดซ้ำ บันทึกทุกการเรียกใช้",
         "keys": [("F1", "คู่มือ"), ("F3", "ตั้งค่าเชื่อมต่อ"), ("F4", "ตัวตรวจค่า"), ("F6", "เขียนค่า"),
