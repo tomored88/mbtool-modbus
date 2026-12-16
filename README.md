@@ -89,7 +89,7 @@ Overview on 3 pages with screenshots: [feature sheet (English)](https://github.c
   identification (FC43/14, FC17) with preset suggestions. Read-only.
 - **Test Center:** checks a slave against Modbus rules (exception codes, limits, timing); optional write tests.
 - **Built-in manual** (F1, Thai and English): 89 searchable topics - function codes, exception codes, data types, address bases, serial settings, every GUI feature, preset fields, troubleshooting, glossary - with context help on each control. CLI: `python src/helpdocs.py search "exception 2"`.
-- **MCP server** (`mbtool_mcp.py`): lets an AI read devices, take snapshots, scan and test. **Writes are disabled
+- **MCP server** (`mbtool_mcp.py`): lets an AI read devices, take snapshots, scan and test, and propose Dashboard pages that you Apply or Decline in mbtool. **Writes are disabled
   unless you enable them** (see below).
 
 ## Windows app details
@@ -254,7 +254,7 @@ Microsoft Defender แล้ว) กด **More info** แล้วกด **Run a
 - **Dashboard (Ctrl+D):** ตัวเลขใหญ่ เกจ แถบ ไฟสถานะ กราฟเล็ก จากหลายอุปกรณ์ แบ่งได้หลายหน้าและสลับหน้าอัตโนมัติ สร้างหน้าให้อัตโนมัติจาก preset (Auto build) และโหมดดูอย่างเดียวแบบเต็มจอ (View mode) ปรับสีวิดเจ็ตและตัวอักษรได้
 - **รายงานส่งมอบงาน:** HTML / PDF ภาษาไทยหรืออังกฤษ
 - **คู่มือในโปรแกรม (F1):** ภาษาไทยและอังกฤษ 89 หัวข้อ
-- **AI (F12):** MCP server ให้ Claude, ChatGPT Desktop และ AI อื่นที่รองรับ MCP อ่านค่าอุปกรณ์ได้
+- **AI (F12):** MCP server ให้ Claude, ChatGPT Desktop และ AI อื่นที่รองรับ MCP อ่านค่าอุปกรณ์ได้ และเสนอหน้าแดชบอร์ดให้คุณกดอนุมัติ
 
 ### ข้อควรรู้
 
