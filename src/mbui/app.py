@@ -1622,6 +1622,31 @@ class MasterApp:
         w = 1 if fc in (1, 2) else fmt_width(dv["fmt"])
         return [(str(addr + o), "Address " + addr_label(fc, addr + o, base), "") for o in range(0, qty - w + 1, w)]
 
+    def source_point_info(self, src):
+        """Points of a source with what Dashboard > Auto build needs: [{'key', 'label', 'unit', 'type', 'min', 'max',
+        'enum', 'group'}]. A plain poll (no preset) gives registers with no type, unit or range."""
+        pr = None
+        if src == "":
+            pr = self.preset["obj"] if self.preset else None
+        else:
+            dv = self.dev_by_name(src)
+            if dv and dv["preset"]:
+                try:
+                    pr, _d = self.device_preset(dv)
+                except (OSError, ValueError, PresetError):
+                    return []
+        if pr is not None:
+            return [{"key": p.name, "label": p.name, "unit": p.unit, "type": p.type, "min": p.min, "max": p.max,
+                     "enum": p.enum, "group": p.group} for p in pr.points if p.access != "w"]
+        return [{"key": k, "label": lab, "unit": u, "type": "", "min": None, "max": None, "enum": {}, "group": ""}
+                for k, lab, u in self.source_points(src)]
+
+    def source_page_name(self, src):
+        """Page name for a source on an auto-built dashboard: the device name, or the main window's preset name."""
+        if src == "":
+            return self.preset["obj"].name if self.preset else "Main window"
+        return src
+
     def set_trend(self, source, keys):
         pts = {k: (k, lab, u) for k, lab, u in self.source_points(source)}
         specs = [pts[k] for k in keys if k in pts][:mon.MAX_SERIES]

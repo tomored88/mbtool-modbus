@@ -154,6 +154,67 @@ class Pure(unittest.TestCase):
         self.assertTrue(D.in_alarm({"source": "Pump", "point": "Speed"}, marks))
         self.assertFalse(D.in_alarm({"source": "Meter", "point": "40001"}, marks))
 
+    def test_suggest_widget(self):
+        pt = lambda **k: dict({"key": "p", "label": "p", "unit": "", "type": "uint16", "min": None, "max": None,
+                               "enum": {}, "group": "measure"}, **k)
+        self.assertEqual(D.suggest_widget(pt(type="bool"))["type"], "lamp")
+        w = D.suggest_widget(pt(enum={"0": "Stopped", "1": "Running"}, unit="x"))
+        self.assertEqual((w["type"], w["on_text"], w["off_text"], w["unit"]), ("lamp", "Running", "Stopped", ""))
+        self.assertEqual(D.suggest_widget(pt(enum={"0": "a", "1": "b", "2": "c"}))["type"], "value")
+        w = D.suggest_widget(pt(unit="%"))
+        self.assertEqual((w["type"], w["min"], w["max"]), ("bar", "0", "100"))
+        w = D.suggest_widget(pt(unit="%RH", min=10, max=90))
+        self.assertEqual((w["type"], w["min"], w["max"]), ("bar", "10", "90"))
+        w = D.suggest_widget(pt(unit="bar", min=0, max=16.5))
+        self.assertEqual((w["type"], w["min"], w["max"]), ("gauge", "0", "16.5"))
+        self.assertEqual(D.suggest_widget(pt(unit="kWh", min=0, max=1e9))["type"], "value")  # counters stay numbers
+        self.assertEqual(D.suggest_widget(pt(unit="V", min=5, max=5))["type"], "value")      # no usable range
+        self.assertEqual(D.suggest_widget(pt(unit="V"))["type"], "value")
+        # a plain register keeps its label as the title; a preset point shows its own name
+        self.assertEqual(D.suggest_widget(pt(key="3", label="Address 40004", type=""))["title"], "Address 40004")
+        self.assertEqual(D.suggest_widget(pt(key="Voltage", label="Voltage"))["title"], "")
+        for w in (D.suggest_widget(pt(type="bool")), D.suggest_widget(pt(unit="%"))):
+            self.assertEqual(D.validate_widget(w)[1], {})
+
+    def test_auto_pages(self):
+        pts = ([{"key": f"v{i}", "label": f"v{i}", "unit": "V", "group": "measure"} for i in range(30)]
+               + [{"key": "run", "label": "run", "type": "bool", "group": "status"},
+                  {"key": "baud", "label": "baud", "unit": "", "group": "comm"},
+                  {"key": "kwh", "label": "kwh", "unit": "kWh", "group": "energy"}])
+        pages = D.auto_pages([{"source": "M1", "name": "Meter 1", "points": pts}], "Light")
+        self.assertEqual([p["name"] for p in pages], ["Meter 1", "Meter 1 (2)"])
+        self.assertEqual([len(p["widgets"]) for p in pages], [24, 8])   # comm left out: 30 + run + kwh
+        first = pages[0]["widgets"]
+        self.assertEqual((first[0]["point"], first[0]["type"]), ("run", "lamp"))  # lamps first
+        self.assertEqual(pages[-1]["widgets"][-1]["point"], "kwh")                # counters after measurements
+        self.assertTrue(all(w["source"] == "M1" for p in pages for w in p["widgets"]))
+        self.assertEqual(pages[0]["widgets"][1]["colors"], D.theme_colors("Light"))
+        self.assertEqual((pages[0]["columns"], pages[0]["page"]), (4, D.THEMES["Light"]["page"]))
+        with_settings = D.auto_pages([{"source": "M1", "name": "Meter 1", "points": pts}], settings=True, per_page=64)
+        self.assertEqual(len(with_settings[0]["widgets"]), 33)
+        self.assertEqual(D.count_types(with_settings), {"lamp": 1, "value": 32})
+        self.assertEqual(D.auto_pages([{"source": "", "name": "", "points": []}]), [])
+        self.assertEqual(D.auto_columns(2), 2)
+
+    def test_add_pages(self):
+        new = D.auto_pages([{"source": "A", "name": "Page 1", "points": [{"key": "x", "label": "x"}]},
+                            {"source": "B", "name": "B", "points": [{"key": "y", "label": "y"}]}])
+        dash, _ = D.norm_dashboard(None)          # one empty page counts as empty: replaced
+        self.assertEqual(D.add_pages(dash, new), (2, 0))
+        self.assertEqual([p["name"] for p in dash["pages"]], ["Page 1", "B"])
+        self.assertEqual(dash["active"], 0)
+        self.assertEqual(D.add_pages(dash, new), (2, 0))      # added again: unique names and ids
+        self.assertEqual([p["name"] for p in dash["pages"]], ["Page 1", "B", "Page 1 (2)", "B (2)"])
+        self.assertEqual(len(D.all_ids(dash)), 4)
+        self.assertEqual(dash["active"], 2)
+        self.assertEqual(new[0]["widgets"][0]["id"], "")      # the input pages are not changed
+        self.assertEqual(D.add_pages(dash, new, replace=True), (2, 0))
+        self.assertEqual(len(dash["pages"]), 2)
+        many = [D.new_page(f"P{i}") for i in range(D.MAX_PAGES + 3)]
+        self.assertEqual(D.add_pages(dash, many), (D.MAX_PAGES - 2, 5))
+        self.assertEqual(len(dash["pages"]), D.MAX_PAGES)
+        self.assertEqual(D.norm_dashboard(dash)[1], [])
+
     def test_workspace(self):
         ws, warn = M.normalize_workspace({"version": 1}, ".")
         self.assertIsNone(ws["dashboard"])  # older file: the current dashboard stays
@@ -363,6 +424,64 @@ class Gui(unittest.TestCase):
         while len(d()["pages"]) > 1:
             self.assertTrue(win.delete_page(0, confirm=False))
         self.assertFalse(win.delete_page(0, confirm=False))
+
+    def test_3a_auto_build_and_view(self):
+        app = self.app
+        lib = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "presets", "library", "eastron_sdm120.json")
+        app.devices.append(M.norm_device({"name": "SDM", "conn": {"mode": "TCP", "host": "127.0.0.1", "port": "1"},
+                                          "unit": "2", "preset": lib}))
+        try:
+            win = app.open_dashboard()
+            d = lambda: app.cfg["dashboard"]
+            n_before = len(d()["pages"])
+            dlg = win.auto_build()
+            self.assertEqual(set(dlg.info), {"", "Meter", "SDM"})
+            self.assertFalse(dlg.use[""].get())   # main window not connected and no preset: not ticked
+            self.assertIn("Makes 2 pages", dlg.l_sum.cget("text"))
+            dlg.use["Meter"].set(False)
+            dlg.refresh()
+            self.assertIn("Makes 1 page ", dlg.l_sum.cget("text"))
+            self.assertTrue(dlg.build())
+            self.assertFalse(dlg.w.winfo_exists())
+            self.assertEqual(len(d()["pages"]), n_before + 1)
+            pg = d()["pages"][d()["active"]]
+            self.assertEqual(pg["name"], "SDM")
+            self.assertTrue(pg["widgets"] and all(w["source"] == "SDM" for w in pg["widgets"]))
+            pr, _ = app.device_preset(app.dev_by_name("SDM"))
+            shown = {w["point"] for w in pg["widgets"]}
+            self.assertEqual(shown, {p.name for p in pr.points if p.group != "config" and p.access != "w"})
+            self.assertEqual(pg["widgets"][-1]["unit"], "kvarh")  # energy counters at the end
+            saved = json.load(open(self.MB.SETTINGS_FILE, encoding="utf-8"))
+            self.assertEqual(len(saved["dashboard"]["pages"]), n_before + 1)
+            # replace: only the built pages stay
+            dlg = win.auto_build()
+            dlg.mode.set("replace")
+            dlg.refresh()
+            self.assertTrue(dlg.build(confirm=False))
+            self.assertEqual([p["name"] for p in d()["pages"]], ["Meter", "SDM"])
+            # view mode: controls hidden, no editing, Esc goes back
+            win.set_view("window")
+            self.pump()
+            self.assertFalse(win.tb.winfo_ismapped())
+            self.assertFalse(win.pf.winfo_ismapped())
+            self.assertIsNone(win.add())
+            self.assertIsNone(win.auto_build())
+            win.sel = d()["pages"][d()["active"]]["widgets"][0]["id"]
+            win.set_view("full")
+            self.assertIsNone(win.sel)
+            win.draw()
+            self.assertTrue(any("1 / 2" in t for t in self.texts(win.cv)))
+            self.assertTrue(any("Esc" in t for t in self.texts(win.cv)))
+            win.w.event_generate("<Right>", when="now")
+            self.assertEqual(d()["active"], 1)
+            win.set_view(None)
+            self.pump()
+            self.assertTrue(win.tb.winfo_ismapped())
+            self.assertTrue(win.pf.winfo_ismapped())
+            self.assertFalse(bool(int(win.w.attributes("-fullscreen"))))
+            self.assertIsNotNone(win.auto_build().close() or True)
+        finally:
+            app.devices = app.devices[:1]
 
     def test_4_close(self):
         app = self.app
