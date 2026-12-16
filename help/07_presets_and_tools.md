@@ -68,7 +68,26 @@ MCP ปฏิเสธการเขียนผ่าน preset ที่ย�
 - **HTTP:** `python src/mbtool_mcp.py --http` แชร์ให้ AI ของคนอื่น ต้องมี token ดู [[mcp-security]]
 - **การเขียนค่าปิดเป็นค่าเริ่มต้น** เปิดด้วย `MBTOOL_ALLOW_WRITE=1` และระบุช่วงใน `MBTOOL_WRITE_ALLOW` เช่น `1:3:100-110;1:0:0-7` (Slave:พื้นที่:ช่วง พื้นที่ 3 = holding, 0 = coil)
 
-เครื่องมือหลัก: `status`, `connect`, `read`, `snapshot`, `get_traffic`, `sim_start`, `sim_load_preset` (ค่าจำลองขยับตาม preset ดู [[sim-signals]]), `scan_serial_settings`, `scan_unit_ids`, `scan_register_map`, `identify_device`, `interpret_registers`, `diagnostic_report`, `test_center`, `list_presets`, `preset_read`, `search_help`, `get_help`
+เครื่องมือหลัก: `status`, `connect`, `read`, `snapshot`, `get_traffic`, `sim_start`, `sim_load_preset` (ค่าจำลองขยับตาม preset ดู [[sim-signals]]), `scan_serial_settings`, `scan_unit_ids`, `scan_register_map`, `identify_device`, `interpret_registers`, `diagnostic_report`, `test_center`, `list_presets`, `preset_read`, `search_help`, `get_help` และสำหรับแดชบอร์ด `dashboard_context`, `dashboard_auto_build`, `dashboard_propose`, `dashboard_proposal_status` (ดู [[ai-dashboard]])
+
+## ให้ AI สร้างแดชบอร์ด (MCP)
+<!-- id: ai-dashboard | category: Preset และเครื่องมือ | keywords: ai mcp dashboard แดชบอร์ด claude chatgpt codex สร้าง ออกแบบ เสนอ proposal อนุมัติ apply decline ปฏิเสธ dashboard_propose dashboard_auto_build -->
+AI ที่ต่อผ่าน MCP ([[mcp]]) สร้างหน้าแดชบอร์ด ([[dashboard]]) ให้ได้ เช่น *"ทำหน้ามิเตอร์ แรงดันกับกระแสเป็นเกจ พลังงานเป็นตัวเลขใหญ่ และอีกหน้าเป็นไฟสถานะทั้งหมด"*
+
+- **ทุกการเปลี่ยนแปลงต้องให้คุณอนุมัติ** AI ส่งได้แค่ *ข้อเสนอ* mbtool จะเปิดหน้าต่าง **AI dashboard proposal** แสดงทุกหน้าและทุกวิดเจ็ต พร้อมบอกวิธีใส่ คือเพิ่มเป็นหน้าใหม่ แทนที่หน้าที่ชื่อเดียวกัน หรือแทนที่แดชบอร์ดทั้งหมด กด **Apply** เพื่อใส่ลงแดชบอร์ด (และเปิดแดชบอร์ดให้) กด **Decline** หรือปิดหน้าต่างจะไม่มีอะไรเปลี่ยน AI จะได้รับคำตอบนั้น
+- **เปลี่ยนแค่แดชบอร์ด** ข้อเสนอไม่เขียนค่าลงอุปกรณ์ และใช้ได้แม้ปิดการเขียนค่าไว้
+- **ต้องเปิด mbtool ไว้** เพราะแดชบอร์ดอยู่ในหน้าต่าง mbtool AI จะเห็นแหล่งข้อมูลและจุดของหน้าต่างหลักและทุกอุปกรณ์ในหน้าต่าง Devices ([[devices]]) ตามที่เป็นอยู่ขณะนั้น
+- ใช้ได้กับการเชื่อมต่อ MCP ทุกแบบ ทั้ง Claude Desktop / Claude Code / ChatGPT / Codex ที่เปิด `mbtool-cli mcp` เอง และ AI Assist (F12, [[mcp-security]])
+- ระหว่างที่ AI สร้างหน้าทีละขั้น ติ๊ก **Apply further 'add new pages' proposals without asking** ได้ มีผลจนกว่าจะปิด mbtool ส่วนการแทนที่หน้าจะถามทุกครั้ง
+- ข้อเสนอที่ไม่มีใครตอบภายใน 10 นาทีจะถูกยกเลิก
+
+**สิ่งที่ AI ทำได้**
+- `dashboard_context`: รายชื่อแหล่งข้อมูล จุดของแต่ละแหล่ง (หน่วย ชนิดข้อมูล Min / Max กลุ่ม) และหน้าที่มีอยู่
+- `dashboard_auto_build`: ใช้กฎเดียวกับปุ่ม **Auto build...** กับบางแหล่งหรือทุกแหล่ง
+- `dashboard_propose`: หน้าที่ AI ออกแบบเอง กำหนดชนิดวิดเจ็ต ชื่อ หน่วย ทศนิยม Min / Max ข้อความไฟสถานะ ความกว้างเป็นคอลัมน์ ขนาดตัวอักษร สี และธีมของแต่ละหน้า ถ้า AI ไม่ระบุหน่วย Min / Max หรือชนิด จะใช้ค่าจาก preset ข้อผิดพลาด (จุดที่ไม่มีอยู่ สีผิด ฯลฯ) จะส่งกลับไปให้ AI แก้เป็นรายการ และจะไม่มีอะไรมาถึงคุณจนกว่าจะแก้ครบ
+- `dashboard_proposal_status`: ดูว่าคุณกด Apply หรือ Decline
+
+ถ้าจะแก้หน้าเดียว AI จะเสนอหน้าที่ชื่อเดียวกันในโหมด "แทนที่หน้าที่ชื่อเดียวกัน"
 
 ## ตรวจตัวโปรแกรมเอง (Self test)
 <!-- id: selftest | category: Preset และเครื่องมือ | keywords: selftest self test ตรวจ ทดสอบ โปรแกรม ติดตั้ง exe ใช้ได้ไหม pass fail -->

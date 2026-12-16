@@ -68,7 +68,26 @@ Results are PASS / FAIL / WARN / SKIP. **The default mode is read-only**, safe f
 - **HTTP:** `python src/mbtool_mcp.py --http` shares it with someone else's AI. A token is required; see [[mcp-security]].
 - **Writing is off by default.** Enable it with `MBTOOL_ALLOW_WRITE=1` and specify ranges in `MBTOOL_WRITE_ALLOW`, e.g. `1:3:100-110;1:0:0-7` (Slave:area:range; area 3 = holding, 0 = coil).
 
-Main tools: `status`, `connect`, `read`, `snapshot`, `get_traffic`, `sim_start`, `sim_load_preset` (simulated values move according to the preset, see [[sim-signals]]), `scan_serial_settings`, `scan_unit_ids`, `scan_register_map`, `identify_device`, `interpret_registers`, `diagnostic_report`, `test_center`, `list_presets`, `preset_read`, `search_help`, `get_help`
+Main tools: `status`, `connect`, `read`, `snapshot`, `get_traffic`, `sim_start`, `sim_load_preset` (simulated values move according to the preset, see [[sim-signals]]), `scan_serial_settings`, `scan_unit_ids`, `scan_register_map`, `identify_device`, `interpret_registers`, `diagnostic_report`, `test_center`, `list_presets`, `preset_read`, `search_help`, `get_help`, and for the Dashboard `dashboard_context`, `dashboard_auto_build`, `dashboard_propose`, `dashboard_proposal_status` (see [[ai-dashboard]])
+
+## AI builds the dashboard (MCP)
+<!-- id: ai-dashboard | category: Presets and tools | keywords: ai, mcp, dashboard, claude, chatgpt, codex, build, design, propose, proposal, apply, decline, approve, dashboard_propose, dashboard_auto_build -->
+An AI connected over MCP ([[mcp]]) can build Dashboard pages ([[dashboard]]) for you, for example: *"make a page for the meter with voltage and current as gauges and the energy as big numbers, and a second page with all the status lamps"*.
+
+- **You approve every change.** The AI only sends a *proposal*. mbtool opens a window **AI dashboard proposal** that lists every page and widget and says how it goes in: added as new pages, replacing the pages with the same names, or replacing the whole dashboard. **Apply** puts it in the Dashboard (and opens it), **Decline** or closing the window leaves everything as it is. The AI gets the answer
+- **Only the dashboard changes**: a proposal never writes to a device and works with writes switched off
+- **mbtool must be open**: the dashboard lives in the mbtool window. The AI sees the sources and points of the main window and of every device in the Devices window ([[devices]]), as they are at that moment
+- Works with every MCP connection: Claude Desktop / Claude Code / ChatGPT / Codex starting `mbtool-cli mcp` themselves, and AI Assist (F12, [[mcp-security]])
+- While an AI builds pages step by step, tick **Apply further 'add new pages' proposals without asking** - until mbtool closes. Replacing pages is always asked
+- A proposal nobody answers within 10 minutes is dropped
+
+**What the AI can do**
+- `dashboard_context`: the sources, their points (unit, data type, Min / Max, group) and the current pages
+- `dashboard_auto_build`: the same rules as the **Auto build...** button, for some or all sources
+- `dashboard_propose`: pages of its own design: widget type, title, unit, decimals, Min / Max, lamp texts, width in columns, text size, colours and theme per page. Unit, Min / Max and the type come from the preset when it leaves them out. Mistakes (unknown point, wrong colour ...) come back to the AI as a list, and nothing reaches you until they are fixed
+- `dashboard_proposal_status`: whether you applied or declined
+
+To change one page, the AI proposes a page with the same name in the mode "replace the pages with the same names".
 
 ## Self test
 <!-- id: selftest | category: Presets and tools | keywords: selftest, self test, check, test, program, install, exe, works, pass, fail -->

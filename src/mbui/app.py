@@ -49,6 +49,7 @@ class MasterApp:
         self.busmap_win = None        # Tools > Bus map (Ctrl+M)
         self.dash_win = None          # Tools > Dashboard (Ctrl+D)
         self.dash_data = dashboard.DashData()  # latest value + short history of every point read
+        self.ai_dash = AiDashBridge(self)  # dashboard proposals from AI clients (MCP), approved by the owner
         self.cfg["dashboard"] = mon.norm_dashboard(self.cfg.get("dashboard"))[0]
         self.cfg["busmap"] = mon.norm_busmap(self.cfg.get("busmap"))[0]
         self.cfg["busmap_ui"] = mon.norm_busmap_ui(self.cfg.get("busmap_ui"))
@@ -1182,6 +1183,11 @@ class MasterApp:
                 self._alarm_events(ev)
             self._devices_tick()
         except Exception:
+            import traceback
+            traceback.print_exc()
+        try:
+            self.ai_dash.tick()
+        except Exception:  # a broken proposal file must never stop polling or alarms
             import traceback
             traceback.print_exc()
         try:
@@ -2634,6 +2640,7 @@ class MasterApp:
             self.busmap_win.close()  # cancels its after() jobs and keeps the map in cfg
         if self.dash_win and self.dash_win.alive():
             self.dash_win.close()  # cancels its redraw job; the dashboard itself lives in cfg
+        self.ai_dash.close()  # AI clients see at once that the window is gone
         try:
             self.cfg["geometry"] = self.root.geometry()
         except tk.TclError:
@@ -2664,6 +2671,7 @@ class _Recorder:
 
 
 # Names from sibling modules, imported last so that the modules can refer to each other.
+from .ai_dash_ui import AiDashBridge  # noqa: E402
 from .ai_ui import AiAssistWindow, AiShare  # noqa: E402
 from .busmap_ui import BusMapWindow  # noqa: E402
 from .dashboard_ui import DashboardWindow  # noqa: E402

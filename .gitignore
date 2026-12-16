@@ -8,3 +8,4 @@ mbtool_*.csv
 dist/
 dist/
 build/
+ai_dashboard/

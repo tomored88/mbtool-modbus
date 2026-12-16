@@ -158,7 +158,7 @@ class DashboardWindow:
         self.w = w = tk.Toplevel(app.root)
         w.title("mbtool - Dashboard")
         help_key(w, "dashboard")
-        w.geometry(f"{int(980 * s)}x{int(620 * s)}")
+        w.geometry(f"{int(1180 * s)}x{int(660 * s)}")  # wide enough for the whole toolbar
         w.minsize(int(560 * s), int(360 * s))
         w.protocol("WM_DELETE_WINDOW", self.close)
         self.sel = None
@@ -209,9 +209,6 @@ class DashboardWindow:
         self.b_page.pack(side="left", padx=(4, 0))
         Tooltip(self.b_page, "Background colour of the page behind the tiles")
         add_help_button(app, w, "dashboard", parent=tb, side="right")
-        bv = ttk.Button(tb, text="View mode", command=lambda: self.set_view("full"))
-        bv.pack(side="right", padx=(0, 6))
-        Tooltip(bv, "Full screen with only the tiles: no toolbar, no editing   (F11)\nEsc goes back")
         self.sep = ttk.Separator(w)
         self.sep.pack(fill="x")
         # page tabs
@@ -223,6 +220,9 @@ class DashboardWindow:
         self.b_addpage.pack(side="left", padx=(4, 0))
         Tooltip(self.b_addpage, "New page.\nDouble-click a page tab to rename it, right-click for more\n"
                                 "(Ctrl+PgUp / Ctrl+PgDn switch pages)")
+        bv = ttk.Button(pf, text="View mode", command=lambda: self.set_view("full"))
+        bv.pack(side="right", padx=(10, 0))
+        Tooltip(bv, "Full screen with only the tiles: no toolbar, no editing   (F11)\nEsc goes back")
         self.rotvar = tk.StringVar()
         cbr = ttk.Combobox(pf, textvariable=self.rotvar, values=list(ROTATE_LABELS.values()), width=6,
                            state="readonly")
