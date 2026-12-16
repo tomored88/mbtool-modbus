@@ -1,4 +1,4 @@
-"""Dashboard (Tools > Dashboard, Ctrl+D): a page of widgets (big value, gauge, bar, lamp, sparkline) that show points
+"""Dashboard (Tools > Dashboard, Ctrl+D): pages of widgets (big value, gauge, bar, lamp, sparkline) that show points
 of the main window poll and of the Devices window side by side. No polling of its own: it shows what the app already
 reads (MasterApp.feed). Pure logic only (no Tk) so it can be tested and reused: layout, colours, value formatting."""
 import collections
@@ -14,8 +14,10 @@ FONT_SCALE = {"S": 0.75, "M": 1.0, "L": 1.3, "XL": 1.7}
 COLOR_KEYS = ("bg", "title", "value", "accent", "track", "off", "alarm")
 COLOR_LABELS = {"bg": "Background", "title": "Title text", "value": "Value text", "accent": "Accent / lamp on",
                 "track": "Gauge / bar track", "off": "Lamp off", "alarm": "Alarm"}
-MAX_WIDGETS = 64
+MAX_WIDGETS = 64          # per page
 MAX_COLUMNS = 8
+MAX_PAGES = 20
+ROTATE_CHOICES = (0, 5, 10, 15, 30, 60)   # auto page switch every N seconds (0 = off)
 SPARK_KEEP = 300          # samples kept per point for sparklines
 STALE_S = 10.0            # no new value for this long -> shown as stale
 
@@ -30,7 +32,8 @@ THEMES = {
                       "track": "#404040", "off": "#404040", "alarm": "#ff0000"},
 }
 DEFAULT_THEME = "Dark"
-DASH_DEFAULT = {"columns": 3, "tile_h": 150, "page": THEMES[DEFAULT_THEME]["page"], "widgets": []}
+DASH_DEFAULT = {"pages": [{"name": "Page 1", "columns": 3, "tile_h": 150, "page": THEMES[DEFAULT_THEME]["page"],
+                           "widgets": []}], "active": 0, "rotate_s": 0}
 
 _HEX = re.compile(r"#[0-9a-fA-F]{6}")
 
@@ -164,40 +167,114 @@ def validate_widget(raw, theme=DEFAULT_THEME):
     return w, errs
 
 
-def norm_dashboard(d):
-    """Raw JSON -> (dashboard with every key present, [warnings]). Bad widgets are dropped, bad fields defaulted."""
-    warn = []
-    out = {"columns": DASH_DEFAULT["columns"], "tile_h": DASH_DEFAULT["tile_h"], "page": DASH_DEFAULT["page"],
-           "widgets": []}
-    if not isinstance(d, dict):
-        if d is not None:
-            warn.append("dashboard: not an object - empty dashboard used")
-        return out, warn
+def new_page(name="Page 1", theme=DEFAULT_THEME):
+    return {"name": name, "columns": 3, "tile_h": 150, "page": THEMES.get(theme, THEMES[DEFAULT_THEME])["page"],
+            "widgets": []}
+
+
+def _norm_page(d, where, seen, warn, name):
+    """One page -> normalised page; widget ids are made unique across the whole dashboard (seen)."""
+    out = new_page(name)
+    nm = d.get("name")
+    if isinstance(nm, str) and nm.strip():
+        out["name"] = nm.strip()[:40]
     try:
         c = int(d.get("columns", out["columns"]))
         out["columns"] = c if 1 <= c <= MAX_COLUMNS else out["columns"]
     except (TypeError, ValueError):
-        warn.append("dashboard.columns: bad value ignored")
+        warn.append(f"{where}.columns: bad value ignored")
     try:
         h = int(d.get("tile_h", out["tile_h"]))
         out["tile_h"] = min(max(h, 80), 400)
     except (TypeError, ValueError):
-        warn.append("dashboard.tile_h: bad value ignored")
+        warn.append(f"{where}.tile_h: bad value ignored")
     out["page"] = norm_color(d.get("page"), out["page"])
-    seen = set()
     for i, raw in enumerate((d.get("widgets") or [])[:MAX_WIDGETS] if isinstance(d.get("widgets"), list) else []):
         w, errs = validate_widget(raw)
         if w is None or "point" in errs:
-            warn.append(f"dashboard widget {i + 1}: " + "; ".join(f"{k} {v}" for k, v in errs.items()) + " - skipped")
+            warn.append(f"{where} widget {i + 1}: " + "; ".join(f"{k} {v}" for k, v in errs.items()) + " - skipped")
             continue
         if errs:
-            warn.append(f"dashboard widget {i + 1}: " + "; ".join(f"{k} {v}" for k, v in errs.items())
+            warn.append(f"{where} widget {i + 1}: " + "; ".join(f"{k} {v}" for k, v in errs.items())
                         + " - default used")
         if not w["id"] or w["id"] in seen:
             w["id"] = next_id(seen)
         seen.add(w["id"])
         out["widgets"].append(w)
+    return out
+
+
+def norm_dashboard(d):
+    """Raw JSON -> (dashboard {'pages': [...], 'active', 'rotate_s'} with every key present, [warnings]).
+    The single-page form of 1.5.0 ({'columns', 'tile_h', 'page', 'widgets'}) becomes page 1. Bad widgets are dropped,
+    bad fields defaulted, page names made unique."""
+    warn = []
+    out = {"pages": [], "active": 0, "rotate_s": 0}
+    if not isinstance(d, dict):
+        if d is not None:
+            warn.append("dashboard: not an object - empty dashboard used")
+        out["pages"].append(new_page())
+        return out, warn
+    raw_pages = d.get("pages")
+    if raw_pages is None:  # 1.5.0: one page at the top level
+        raw_pages = [d]
+    elif not isinstance(raw_pages, list):
+        warn.append("dashboard.pages: not a list - empty dashboard used")
+        raw_pages = []
+    seen, names = set(), set()
+    for i, rp in enumerate(raw_pages[:MAX_PAGES]):
+        if not isinstance(rp, dict):
+            warn.append(f"dashboard page {i + 1}: not an object - skipped")
+            continue
+        pg = _norm_page(rp, f"dashboard page {i + 1}", seen, warn, f"Page {i + 1}")
+        pg["name"] = unique_name(pg["name"], names)
+        names.add(pg["name"].lower())
+        out["pages"].append(pg)
+    if len(raw_pages) > MAX_PAGES:
+        warn.append(f"dashboard: only the first {MAX_PAGES} pages are kept")
+    if not out["pages"]:
+        out["pages"].append(new_page())
+    try:
+        a = int(d.get("active", 0))
+        out["active"] = a if 0 <= a < len(out["pages"]) else 0
+    except (TypeError, ValueError):
+        out["active"] = 0
+    r = d.get("rotate_s", 0)
+    out["rotate_s"] = r if r in ROTATE_CHOICES else 0
     return out, warn
+
+
+def unique_name(name, taken_lower):
+    """name, or 'name (2)', 'name (3)' ... not in taken_lower (lower-case names)."""
+    n, k = name, 2
+    while n.lower() in taken_lower:
+        n = f"{name} ({k})"
+        k += 1
+    return n
+
+
+def all_ids(dash):
+    return {w["id"] for pg in dash["pages"] for w in pg["widgets"]}
+
+
+def find_widget(dash, wid):
+    """(page index, widget) of a widget id, or (None, None)."""
+    for i, pg in enumerate(dash["pages"]):
+        for w in pg["widgets"]:
+            if w["id"] == wid:
+                return i, w
+    return None, None
+
+
+def move_to_page(dash, wid, target):
+    """Move a widget to the end of another page. Returns False when it cannot (unknown, same page or page full)."""
+    src, w = find_widget(dash, wid)
+    if w is None or not 0 <= target < len(dash["pages"]) or target == src \
+            or len(dash["pages"][target]["widgets"]) >= MAX_WIDGETS:
+        return False
+    dash["pages"][src]["widgets"].remove(w)
+    dash["pages"][target]["widgets"].append(w)
+    return True
 
 
 def next_id(taken):
@@ -207,15 +284,15 @@ def next_id(taken):
     return f"w{i}"
 
 
-def apply_theme(dash, theme, keep_custom=False):
-    """Recolour the page and every widget with a theme (in place). Returns dash."""
+def apply_theme(page, theme):
+    """Recolour one page (its background and every widget on it) with a theme, in place. Returns the page."""
     t = THEMES.get(theme)
     if t is None:
         raise ValueError(f"unknown theme {theme!r}")
-    dash["page"] = t["page"]
-    for w in dash["widgets"]:
+    page["page"] = t["page"]
+    for w in page["widgets"]:
         w["colors"] = theme_colors(theme)
-    return dash
+    return page
 
 
 # ---------- layout ----------

@@ -3,9 +3,11 @@ from .common import *  # noqa: F401,F403 - shared imports, settings, constants a
 import dashboard as dash
 
 try:
-    from tkinter import colorchooser
+    from tkinter import colorchooser, messagebox, simpledialog
 except ImportError:  # the CLI works without Tk
-    colorchooser = None
+    colorchooser = messagebox = simpledialog = None
+
+ROTATE_LABELS = {0: "Off", 5: "5 s", 10: "10 s", 15: "15 s", 30: "30 s", 60: "60 s"}
 
 TILE_HEIGHTS = {"Small": 110, "Medium": 150, "Large": 200, "Huge": 280}
 
@@ -164,6 +166,7 @@ class DashboardWindow:
         self.rects = []
         self.fonts = TileFonts(app.root)
         self.job = None
+        self.last_switch = time.time()
         tb = ttk.Frame(w, padding=(8, 6))
         tb.pack(fill="x")
 
@@ -198,12 +201,31 @@ class DashboardWindow:
         cbt.pack(side="left")
         bt = ttk.Button(tb, text="Apply to all", command=self.apply_theme)
         bt.pack(side="left", padx=(4, 0))
-        Tooltip(bt, "Recolour the page and EVERY widget with this theme\n(colours you set per widget are replaced)")
+        Tooltip(bt, "Recolour this page and EVERY widget on it with this theme\n(colours you set per widget are replaced)")
         self.b_page = ttk.Button(tb, text="Page...", command=self.page_color)
         self.b_page.pack(side="left", padx=(4, 0))
         Tooltip(self.b_page, "Background colour of the page behind the tiles")
         add_help_button(app, w, "dashboard", parent=tb, side="right")
         ttk.Separator(w).pack(fill="x")
+        # page tabs
+        pf = ttk.Frame(w, padding=(8, 4, 8, 4))
+        pf.pack(fill="x")
+        self.tabs = ttk.Frame(pf)
+        self.tabs.pack(side="left")
+        self.b_addpage = ttk.Button(pf, text="+", width=3, command=self.add_page)
+        self.b_addpage.pack(side="left", padx=(4, 0))
+        Tooltip(self.b_addpage, "New page.\nDouble-click a page tab to rename it, right-click for more\n"
+                                "(Ctrl+PgUp / Ctrl+PgDn switch pages)")
+        self.rotvar = tk.StringVar()
+        cbr = ttk.Combobox(pf, textvariable=self.rotvar, values=list(ROTATE_LABELS.values()), width=6,
+                           state="readonly")
+        cbr.pack(side="right")
+        cbr.bind("<<ComboboxSelected>>", lambda e: self._rotate_changed())
+        Tooltip(cbr, "Show the pages one after another (for a screen left running on site).\n"
+                     "Stops while a widget is being edited.")
+        ttk.Label(pf, text="Switch pages every:").pack(side="right", padx=(0, 4))
+        self.pagevar = tk.IntVar(value=0)
+        self.tab_btns = []
         body = ttk.Frame(w)
         body.pack(fill="both", expand=True)
         self.cv = tk.Canvas(body, highlightthickness=0)
@@ -223,6 +245,8 @@ class DashboardWindow:
         w.bind("<Control-Left>", lambda e: self.move(-1))
         w.bind("<Control-Right>", lambda e: self.move(1))
         w.bind("<Control-d>", lambda e: self.close())
+        w.bind("<Control-Next>", lambda e: self.goto(self.d["active"] + 1))
+        w.bind("<Control-Prior>", lambda e: self.goto(self.d["active"] - 1))
         self.reload()
         self._tick()
 
@@ -231,8 +255,15 @@ class DashboardWindow:
     def d(self):
         return self.app.cfg["dashboard"]
 
+    @property
+    def pg(self):
+        """The page shown."""
+        d = self.d
+        d["active"] = min(max(d.get("active", 0), 0), len(d["pages"]) - 1)
+        return d["pages"][d["active"]]
+
     def widget(self, wid):
-        return next((x for x in self.d["widgets"] if x["id"] == wid), None)
+        return next((x for x in self.pg["widgets"] if x["id"] == wid), None)
 
     def alive(self):
         try:
@@ -251,11 +282,15 @@ class DashboardWindow:
             self.w.destroy()
 
     def reload(self):
-        """Settings or workspace changed the dashboard: show it again."""
-        self.colvar.set(str(self.d["columns"]))
-        h = self.d["tile_h"]
+        """Settings or workspace changed the dashboard (or another page is shown): show it again."""
+        self._tabs()
+        self.rotvar.set(ROTATE_LABELS.get(self.d["rotate_s"], "Off"))
+        self.colvar.set(str(self.pg["columns"]))
+        h = self.pg["tile_h"]
         self.hvar.set(min(TILE_HEIGHTS, key=lambda k: abs(TILE_HEIGHTS[k] - h)))
-        theme = next((n for n, t in dash.THEMES.items() if t["page"] == self.d["page"]), None)
+        ws = self.pg["widgets"]
+        theme = (next((n for n, t in dash.THEMES.items() if t["bg"] == ws[0]["colors"]["bg"]), None) if ws else None) \
+            or next((n for n, t in dash.THEMES.items() if t["page"] == self.pg["page"]), None)
         if theme:
             self.themevar.set(theme)  # the theme the page uses, so 'Add widget' starts in matching colours
         if self.sel and not self.widget(self.sel):
@@ -271,13 +306,163 @@ class DashboardWindow:
 
     def _layout_changed(self):
         try:
-            self.d["columns"] = min(max(int(self.colvar.get()), 1), dash.MAX_COLUMNS)
+            self.pg["columns"] = min(max(int(self.colvar.get()), 1), dash.MAX_COLUMNS)
         except ValueError:
             pass
-        self.d["tile_h"] = TILE_HEIGHTS.get(self.hvar.get(), self.d["tile_h"])
+        self.pg["tile_h"] = TILE_HEIGHTS.get(self.hvar.get(), self.pg["tile_h"])
         self._save()
 
+    # ----- pages -----
+    def _tabs(self):
+        """Rebuild the page tabs."""
+        for b in self.tab_btns:
+            b.destroy()
+        self.tab_btns = []
+        for i, pg in enumerate(self.d["pages"]):
+            n = len(pg["widgets"])
+            b = ttk.Radiobutton(self.tabs, text=f"{pg['name']}  ({n})", value=i, variable=self.pagevar,
+                                style="Toolbutton", command=lambda i=i: self.goto(i))
+            b.pack(side="left", padx=(0, 2))
+            b.bind("<Double-Button-1>", lambda e, i=i: self.rename_page(i))
+            b.bind("<Button-3>", lambda e, i=i: self._page_menu(e, i))
+            self.tab_btns.append(b)
+        self.pagevar.set(self.d["active"])
+        self.b_addpage.configure(state="normal" if len(self.d["pages"]) < dash.MAX_PAGES else "disabled")
+
+    def _page_menu(self, e, i):
+        self.goto(i)
+        m = tk.Menu(self.w, tearoff=0)
+        m.add_command(label="Rename...", command=lambda: self.rename_page(i))
+        m.add_command(label="Duplicate page", command=lambda: self.add_page(copy_of=i))
+        m.add_command(label="Move left", command=lambda: self.move_page(i, -1))
+        m.add_command(label="Move right", command=lambda: self.move_page(i, 1))
+        m.add_separator()
+        m.add_command(label="Delete page", command=lambda: self.delete_page(i),
+                      state="normal" if len(self.d["pages"]) > 1 else "disabled")
+        try:
+            m.tk_popup(e.x_root, e.y_root)
+        finally:
+            m.grab_release()
+
+    def goto(self, i, save=True):
+        """Show page i (wraps around)."""
+        n = len(self.d["pages"])
+        i %= n
+        if i != self.d["active"]:
+            self.d["active"] = i
+            self.sel = None
+            self.cv.yview_moveto(0)
+        self.last_switch = time.time()
+        if save:
+            self._save()
+        self.reload()
+
+    def add_page(self, name=None, copy_of=None):
+        """New empty page (or a copy of page copy_of) after the current one; returns its index or None."""
+        d = self.d
+        if len(d["pages"]) >= dash.MAX_PAGES:
+            self.l_msg.configure(text=f"A dashboard holds at most {dash.MAX_PAGES} pages")
+            return None
+        taken = {p["name"].lower() for p in d["pages"]}
+        if copy_of is not None:
+            pg = json.loads(json.dumps(d["pages"][copy_of]))
+            ids = dash.all_ids(d)
+            for w in pg["widgets"]:
+                w["id"] = dash.next_id(ids)
+                ids.add(w["id"])
+            pg["name"] = dash.unique_name(name or pg["name"] + " copy", taken)
+        else:
+            pg = dash.new_page(dash.unique_name(name or f"Page {len(d['pages']) + 1}", taken), self.themevar.get())
+            pg["columns"], pg["tile_h"] = self.pg["columns"], self.pg["tile_h"]
+            pg["page"] = self.pg["page"]  # a new page looks like the one shown
+        i = d["active"] + 1
+        d["pages"].insert(i, pg)
+        d["active"] = i
+        self.sel = None
+        self._save(f"Page '{pg['name']}' added")
+        self.reload()
+        return i
+
+    def rename_page(self, i, name=None):
+        """Rename page i; name=None asks for it. Returns False for an empty or duplicate name."""
+        pages = self.d["pages"]
+        if name is None:
+            if simpledialog is None:
+                return False
+            name = simpledialog.askstring("Rename page", "Page name:", initialvalue=pages[i]["name"], parent=self.w)
+            if name is None:
+                return False
+        name = name.strip()[:40]
+        if not name:
+            self.l_msg.configure(text="A page needs a name")
+            return False
+        if any(k != i and p["name"].lower() == name.lower() for k, p in enumerate(pages)):
+            self.l_msg.configure(text=f"There is already a page called '{name}'")
+            return False
+        pages[i]["name"] = name
+        self._save()
+        self.reload()
+        return True
+
+    def delete_page(self, i, confirm=True):
+        pages = self.d["pages"]
+        if len(pages) <= 1:
+            return False
+        pg = pages[i]
+        if confirm and pg["widgets"] and messagebox is not None and not messagebox.askyesno(
+                "Delete page", f"Delete page '{pg['name']}' and its {len(pg['widgets'])} widgets?", parent=self.w):
+            return False
+        del pages[i]
+        self.d["active"] = min(i, len(pages) - 1)
+        self.sel = None
+        self._save(f"Page '{pg['name']}' deleted")
+        self.reload()
+        return True
+
+    def move_page(self, i, step):
+        pages = self.d["pages"]
+        j = i + step
+        if not 0 <= j < len(pages):
+            return
+        pages[i], pages[j] = pages[j], pages[i]
+        self.d["active"] = j
+        self._save()
+        self.reload()
+
+    def move_to_page(self, target):
+        """Move the selected widget to page target."""
+        if not self.sel:
+            return False
+        name = self.d["pages"][target]["name"] if 0 <= target < len(self.d["pages"]) else ""
+        if not dash.move_to_page(self.d, self.sel, target):
+            self.l_msg.configure(text=f"Not moved: page '{name}' is full" if name else "Not moved")
+            return False
+        self.sel = None
+        self._save(f"Widget moved to page '{name}'")
+        self.reload()
+        return True
+
+    def _rotate_changed(self):
+        lab = {v: k for k, v in ROTATE_LABELS.items()}
+        self.d["rotate_s"] = lab.get(self.rotvar.get(), 0)
+        self.last_switch = time.time()
+        self._save()
+
+    def _rotate_due(self, now):
+        r = self.d.get("rotate_s", 0)
+        if not r or len(self.d["pages"]) < 2 or now - self.last_switch < r:
+            return False
+        try:
+            if self.w.grab_current() is not None:  # a widget dialog is open
+                return False
+        except (tk.TclError, KeyError):
+            pass
+        return True
+
     def _buttons(self):
+        if self.tab_btns and len(self.tab_btns) == len(self.d["pages"]):
+            for b, pg in zip(self.tab_btns, self.d["pages"]):
+                b.configure(text=f"{pg['name']}  ({len(pg['widgets'])})")
         st = "normal" if self.sel else "disabled"
         for b in (self.b_edit, self.b_del, self.b_left, self.b_right):
             b.configure(state=st)
@@ -287,6 +472,8 @@ class DashboardWindow:
         self.job = None
         if not self.alive():
             return
+        if self._rotate_due(time.time()):
+            self.goto(self.d["active"] + 1, save=False)  # rotation does not rewrite the settings every few seconds
         self.draw()
         self.job = self.w.after(500, self._tick)
 
@@ -295,11 +482,11 @@ class DashboardWindow:
             return
         cv = self.cv
         cv.delete("all")
-        page = self.d["page"]
+        page = self.pg["page"]
         cv.configure(bg=page)
         width = max(cv.winfo_width(), 100)
-        th = int(self.d["tile_h"] * self.s)
-        self.rects, total = dash.layout(self.d["widgets"], self.d["columns"], width, th,
+        th = int(self.pg["tile_h"] * self.s)
+        self.rects, total = dash.layout(self.pg["widgets"], self.pg["columns"], width, th,
                                         gap=int(10 * self.s), pad=int(12 * self.s))
         cv.configure(scrollregion=(0, 0, width, max(total, cv.winfo_height())))
         marks = dash.alarm_points(self.app.alarms.active())
@@ -308,7 +495,7 @@ class DashboardWindow:
             wd = self.widget(wid)
             st = dash.tile_state(wd, self.app.dash_data, dash.in_alarm(wd, marks), now=now)
             draw_tile(cv, (x0, y0, x1, y1), wd, st, self.fonts, selected=wid == self.sel)
-        if not self.d["widgets"]:
+        if not self.pg["widgets"]:
             fg = dash.readable_on(page)
             cv.create_text(width / 2, max(cv.winfo_height(), 200) / 2, fill=fg, justify="center",
                            font=self.fonts.get(16 * self.s),
@@ -340,20 +527,37 @@ class DashboardWindow:
             m.add_command(label="Duplicate", command=self.duplicate)
             m.add_command(label="Move earlier", command=lambda: self.move(-1))
             m.add_command(label="Move later", command=lambda: self.move(1))
+            pm = tk.Menu(m, tearoff=0)
+            for i, pg in enumerate(self.d["pages"]):
+                pm.add_command(label=pg["name"], command=lambda i=i: self.move_to_page(i),
+                               state="disabled" if i == self.d["active"] else "normal")
+            pm.add_separator()
+            pm.add_command(label="New page", command=self._move_to_new_page)
+            m.add_cascade(label="Move to page", menu=pm)
             m.add_separator()
             m.add_command(label="Remove", command=self.remove)
             m.add_separator()
         m.add_command(label="Add widget...", command=self.add)
         m.add_command(label="Page colour...", command=self.page_color)
+        m.add_command(label="New page", command=self.add_page)
         try:
             m.tk_popup(e.x_root, e.y_root)
         finally:
             m.grab_release()
 
+    def _move_to_new_page(self):
+        wid, cur = self.sel, self.d["active"]
+        i = self.add_page()
+        if i is not None and wid:
+            self.d["active"] = cur
+            self.sel = wid
+            self.move_to_page(i)
+            self.goto(i)
+
     # ----- actions -----
     def add(self):
-        if len(self.d["widgets"]) >= dash.MAX_WIDGETS:
-            self.l_msg.configure(text=f"A dashboard holds at most {dash.MAX_WIDGETS} widgets")
+        if len(self.pg["widgets"]) >= dash.MAX_WIDGETS:
+            self.l_msg.configure(text=f"A page holds at most {dash.MAX_WIDGETS} widgets - add a page (+)")
             return None
         base = self.widget(self.sel) if self.sel else None
         w = dash.new_widget(theme=self.themevar.get(), source=base["source"] if base else "")
@@ -369,9 +573,9 @@ class DashboardWindow:
 
     def commit(self, w, new):
         """WidgetDialog saved a valid widget."""
-        ws = self.d["widgets"]
+        ws = self.pg["widgets"]
         if new:
-            w["id"] = dash.next_id({x["id"] for x in ws})
+            w["id"] = dash.next_id(dash.all_ids(self.d))
             i = next((k + 1 for k, x in enumerate(ws) if x["id"] == self.sel), len(ws))
             ws.insert(i, w)
         else:
@@ -383,7 +587,7 @@ class DashboardWindow:
 
     def duplicate(self):
         w = self.widget(self.sel) if self.sel else None
-        if w is None or len(self.d["widgets"]) >= dash.MAX_WIDGETS:
+        if w is None or len(self.pg["widgets"]) >= dash.MAX_WIDGETS:
             return
         c = json.loads(json.dumps(w))
         self.commit(c, new=True)
@@ -392,12 +596,12 @@ class DashboardWindow:
         if not self.sel:
             return
         w = self.widget(self.sel)
-        self.d["widgets"] = [x for x in self.d["widgets"] if x["id"] != self.sel]
+        self.pg["widgets"] = [x for x in self.pg["widgets"] if x["id"] != self.sel]
         self.sel = None
         self._save(f"Removed '{w['title'] or w['point']}'" if w else None)
 
     def move(self, step):
-        ws = self.d["widgets"]
+        ws = self.pg["widgets"]
         i = next((k for k, x in enumerate(ws) if x["id"] == self.sel), None)
         if i is None or not 0 <= i + step < len(ws):
             return
@@ -405,13 +609,13 @@ class DashboardWindow:
         self._save()
 
     def apply_theme(self):
-        dash.apply_theme(self.d, self.themevar.get())
-        self._save(f"Theme '{self.themevar.get()}' applied to the page and every widget")
+        dash.apply_theme(self.pg, self.themevar.get())
+        self._save(f"Theme '{self.themevar.get()}' applied to page '{self.pg['name']}' and every widget on it")
 
     def page_color(self):
-        c = ask_color(self.w, self.d["page"], "Page colour")
+        c = ask_color(self.w, self.pg["page"], "Page colour")
         if c:
-            self.d["page"] = c
+            self.pg["page"] = c
             self._save()
 
 
@@ -513,8 +717,8 @@ class WidgetDialog:
         self.l_contrast = ttk.Label(cf, text="", style="Hint.TLabel", wraplength=int(300 * s))
         self.l_contrast.grid(row=len(dash.COLOR_KEYS) + 1, column=0, columnspan=4, sticky="w")
         ttk.Label(right, text="Preview").pack(anchor="w", pady=(8, 2))
-        self.pv = tk.Canvas(right, width=int(300 * s), height=int(win.d["tile_h"] * s), highlightthickness=0,
-                            bg=win.d["page"])
+        self.pv = tk.Canvas(right, width=int(300 * s), height=int(win.pg["tile_h"] * s), highlightthickness=0,
+                            bg=win.pg["page"])
         self.pv.pack()
         bf = ttk.Frame(f)
         bf.grid(row=1, column=0, columnspan=2, sticky="e", pady=(10, 0))
@@ -634,7 +838,7 @@ class WidgetDialog:
     def preview(self, w):
         cv = self.pv
         cv.delete("all")
-        cv.configure(bg=self.win.d["page"])
+        cv.configure(bg=self.win.pg["page"])
         st = dash.tile_state(w, self.app.dash_data, now=time.time())
         if st["status"] == "none":  # nothing read yet: show a made-up value so the colours can be judged
             st.update(text="123.4" if w["type"] != "lamp" else w["on_text"], status="ok", on=True,

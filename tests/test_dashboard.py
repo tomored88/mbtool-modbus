@@ -46,18 +46,44 @@ class Pure(unittest.TestCase):
 
     def test_norm_dashboard(self):
         d, warn = D.norm_dashboard(None)
-        self.assertEqual((d["columns"], d["widgets"], warn), (3, [], []))
+        self.assertEqual((len(d["pages"]), d["pages"][0]["columns"], d["pages"][0]["widgets"], warn), (1, 3, [], []))
         raw = {"columns": 99, "tile_h": 5, "page": "#000", "widgets": [
             {"point": "a", "id": "w1"}, {"point": "b", "id": "w1"}, {"point": ""}, "junk",
             {"point": "c", "colors": {"value": "pink"}}]}
-        d, warn = D.norm_dashboard(raw)
+        d, warn = D.norm_dashboard(raw)  # the single-page form of 1.5.0 becomes page 1
+        self.assertEqual(len(d["pages"]), 1)
+        full, d = d, d["pages"][0]
         self.assertEqual(d["columns"], 3)
         self.assertEqual(d["tile_h"], 80)
         self.assertEqual(d["page"], "#000000")
         self.assertEqual([w["point"] for w in d["widgets"]], ["a", "b", "c"])
         self.assertEqual(len({w["id"] for w in d["widgets"]}), 3)  # duplicate ids renumbered
         self.assertEqual(len(warn), 3)  # empty point, junk, bad colour
-        self.assertEqual(D.norm_dashboard(json.loads(json.dumps(d)))[0], d)  # stable
+        self.assertEqual(D.norm_dashboard(json.loads(json.dumps(full)))[0], full)  # stable
+
+    def test_pages(self):
+        raw = {"pages": [{"name": "Meters", "widgets": [{"point": "a", "id": "w1"}]},
+                         {"name": "meters", "columns": 6, "widgets": [{"point": "b", "id": "w1"}]},
+                         "junk", {"widgets": [{"point": "c"}]}],
+               "active": 9, "rotate_s": 7}
+        d, warn = D.norm_dashboard(raw)
+        self.assertEqual([p["name"] for p in d["pages"]], ["Meters", "meters (2)", "Page 4"])
+        self.assertEqual(len(D.all_ids(d)), 3)  # ids unique across pages
+        self.assertEqual((d["active"], d["rotate_s"], d["pages"][1]["columns"]), (0, 0, 6))
+        self.assertEqual(len(warn), 1)  # the junk page
+        d2, _w = D.norm_dashboard({"pages": [{"name": f"p{i}"} for i in range(30)], "rotate_s": 10, "active": 3})
+        self.assertEqual((len(d2["pages"]), d2["rotate_s"], d2["active"]), (D.MAX_PAGES, 10, 3))
+        self.assertEqual(D.norm_dashboard({"pages": []})[0]["pages"][0]["name"], "Page 1")
+        wid = d["pages"][0]["widgets"][0]["id"]
+        self.assertTrue(D.move_to_page(d, wid, 2))
+        self.assertEqual(D.find_widget(d, wid)[0], 2)
+        self.assertFalse(D.move_to_page(d, wid, 2))  # same page
+        self.assertFalse(D.move_to_page(d, wid, 7))  # no such page
+        self.assertFalse(D.move_to_page(d, "nope", 0))
+        pg = D.apply_theme(d["pages"][2], "Light")
+        self.assertEqual(pg["page"], D.THEMES["Light"]["page"])
+        self.assertTrue(all(w["colors"] == D.theme_colors("Light") for w in pg["widgets"]))
+        self.assertEqual(D.unique_name("A", {"a", "a (2)"}), "A (3)")
 
     def test_layout(self):
         ws = [{"id": "a", "span": 1}, {"id": "b", "span": 2}, {"id": "c", "span": 2}, {"id": "d", "span": 9}]
@@ -133,7 +159,7 @@ class Pure(unittest.TestCase):
         self.assertIsNone(ws["dashboard"])  # older file: the current dashboard stays
         ws, warn = M.normalize_workspace({"version": 1, "dashboard": {"columns": 4, "widgets": [{"point": "a"}]},
                                           "windows": {"dashboard": {"open": True, "geometry": "800x500+10+10"}}}, ".")
-        self.assertEqual(ws["dashboard"]["columns"], 4)
+        self.assertEqual(ws["dashboard"]["pages"][0]["columns"], 4)
         self.assertEqual(ws["windows"]["dashboard"]["open"], True)
 
 
@@ -199,11 +225,11 @@ class Gui(unittest.TestCase):
         self.assertFalse(dlg.ok())
         dlg.cvar["accent"].set("#ff8800")
         self.assertTrue(dlg.ok())
-        w = app.cfg["dashboard"]["widgets"][0]
+        w = app.cfg["dashboard"]["pages"][0]["widgets"][0]
         self.assertEqual((w["source"], w["point"], w["type"], w["title"]), ("Meter", "1", "gauge", "Pressure"))
         self.assertEqual((w["colors"]["bg"], w["colors"]["accent"]), ("#ffffff", "#ff8800"))
         saved = json.load(open(self.MB.SETTINGS_FILE, encoding="utf-8"))
-        self.assertEqual(saved["dashboard"]["widgets"][0]["colors"]["accent"], "#ff8800")
+        self.assertEqual(saved["dashboard"]["pages"][0]["widgets"][0]["colors"]["accent"], "#ff8800")
         # values arrive through the app's normal feed (no polling of its own)
         app.feed("Meter", time.time(), {"0": 7, "1": 250}, ok=True)
         win.draw()
@@ -226,7 +252,7 @@ class Gui(unittest.TestCase):
         dlg.v["on_text"].set("RUN")
         dlg.use_theme()
         self.assertTrue(dlg.ok())
-        w2 = app.cfg["dashboard"]["widgets"][0]
+        w2 = app.cfg["dashboard"]["pages"][0]["widgets"][0]
         self.assertEqual((w2["id"], w2["type"]), (w["id"], "lamp"))
         self.assertEqual(w2["colors"], D.theme_colors(win.themevar.get()))
         win.draw()
@@ -235,28 +261,29 @@ class Gui(unittest.TestCase):
     def test_2_order_theme_workspace(self):
         app = self.app
         win = app.open_dashboard()
-        first = app.cfg["dashboard"]["widgets"][0]["id"]
+        first = app.cfg["dashboard"]["pages"][0]["widgets"][0]["id"]
         win.sel = first
         win.duplicate()
-        ids = [x["id"] for x in app.cfg["dashboard"]["widgets"]]
+        ids = [x["id"] for x in app.cfg["dashboard"]["pages"][0]["widgets"]]
         self.assertEqual(len(ids), 2)
         win.move(-1)
-        self.assertEqual([x["id"] for x in app.cfg["dashboard"]["widgets"]], ids[::-1])
+        self.assertEqual([x["id"] for x in app.cfg["dashboard"]["pages"][0]["widgets"]], ids[::-1])
         win.colvar.set("2")
         win.hvar.set("Large")
         win._layout_changed()
-        self.assertEqual((app.cfg["dashboard"]["columns"], app.cfg["dashboard"]["tile_h"]), (2, 200))
+        pg = app.cfg["dashboard"]["pages"][0]
+        self.assertEqual((pg["columns"], pg["tile_h"]), (2, 200))
         win.themevar.set("Control room")
         win.apply_theme()
-        self.assertEqual(app.cfg["dashboard"]["page"], D.THEMES["Control room"]["page"])
-        self.assertTrue(all(x["colors"] == D.theme_colors("Control room") for x in app.cfg["dashboard"]["widgets"]))
+        self.assertEqual(app.cfg["dashboard"]["pages"][0]["page"], D.THEMES["Control room"]["page"])
+        self.assertTrue(all(x["colors"] == D.theme_colors("Control room") for x in app.cfg["dashboard"]["pages"][0]["widgets"]))
         path = os.path.join(self.dir, "dash.mbw")
         app.save_workspace(path=path)
         keep = json.loads(json.dumps(app.cfg["dashboard"]))
         win.remove()
-        win.sel = app.cfg["dashboard"]["widgets"][0]["id"]
+        win.sel = app.cfg["dashboard"]["pages"][0]["widgets"][0]["id"]
         win.remove()
-        self.assertEqual(app.cfg["dashboard"]["widgets"], [])
+        self.assertEqual(app.cfg["dashboard"]["pages"][0]["widgets"], [])
         app.open_workspace(path)
         self.pump()
         self.assertEqual(app.cfg["dashboard"], keep)
@@ -265,7 +292,79 @@ class Gui(unittest.TestCase):
         win.draw()
         self.assertEqual(len(win.rects), 2)
 
-    def test_3_close(self):
+    def test_3_pages(self):
+        app = self.app
+        win = app.open_dashboard()
+        d = lambda: app.cfg["dashboard"]
+        self.assertEqual(len(win.tab_btns), 1)
+        first = d()["pages"][0]
+        n0 = len(first["widgets"])
+        i = win.add_page("Meters")
+        self.assertEqual((i, d()["active"], len(d()["pages"])), (1, 1, 2))
+        self.assertEqual(len(win.tab_btns), 2)
+        self.assertIn("Meters", win.tab_btns[1].cget("text"))
+        self.assertEqual(win.pg["page"], first["page"])  # looks like the page it was made from
+        win.draw()
+        self.assertTrue(any("No widgets yet" in t for t in self.texts(win.cv)))
+        self.assertFalse(win.rename_page(1, "  "))
+        self.assertFalse(win.rename_page(1, d()["pages"][0]["name"].upper()))  # duplicate name
+        self.assertTrue(win.rename_page(1, "Power"))
+        # a widget moves from page 1 to "Power"
+        win.goto(0)
+        wid = d()["pages"][0]["widgets"][0]["id"]
+        win.sel = wid
+        self.assertTrue(win.move_to_page(1))
+        self.assertEqual(len(d()["pages"][0]["widgets"]), n0 - 1)
+        self.assertEqual(d()["pages"][1]["widgets"][0]["id"], wid)
+        # a new widget on page 2 gets an id no page uses yet
+        win.goto(1)
+        dlg = win.add()
+        dlg.v["source"].set("Meter")
+        dlg._fill_points()
+        dlg.v["point"].set("Address 2")
+        self.assertTrue(dlg.ok())
+        self.assertEqual(len(dash_ids := [w["id"] for p in d()["pages"] for w in p["widgets"]]), len(set(dash_ids)))
+        # per-page layout
+        win.colvar.set("5")
+        win._layout_changed()
+        self.assertEqual((d()["pages"][1]["columns"], d()["pages"][0]["columns"]), (5, 2))
+        # duplicate page copies widgets with new ids
+        j = win.add_page(copy_of=1)
+        self.assertEqual(d()["pages"][j]["name"], "Power copy")
+        self.assertEqual(len(d()["pages"][j]["widgets"]), 2)
+        ids = [w["id"] for p in d()["pages"] for w in p["widgets"]]
+        self.assertEqual(len(ids), len(set(ids)))
+        win.move_page(j, -1)
+        self.assertEqual([p["name"] for p in d()["pages"]][1:], ["Power copy", "Power"])
+        self.assertTrue(win.delete_page(1, confirm=False))
+        self.assertEqual([p["name"] for p in d()["pages"]][1:], ["Power"])
+        # Ctrl+PgDn wraps, saved in settings
+        win.goto(d()["active"] + 1)
+        self.assertEqual(d()["active"], 0)
+        saved = json.load(open(self.MB.SETTINGS_FILE, encoding="utf-8"))
+        self.assertEqual([p["name"] for p in saved["dashboard"]["pages"]][1:], ["Power"])
+        # rotation switches pages without writing the settings, and waits while a dialog is open
+        win.rotvar.set("5 s")
+        win._rotate_changed()
+        self.assertEqual(d()["rotate_s"], 5)
+        mtime = os.path.getmtime(self.MB.SETTINGS_FILE)
+        win.last_switch = time.time() - 6
+        dlg = win.edit() if win.sel else win.add()
+        self.assertFalse(win._rotate_due(time.time()))
+        dlg.cancel()
+        self.assertTrue(win._rotate_due(time.time()))
+        time.sleep(0.05)
+        win._tick()
+        self.assertEqual(d()["active"], 1)
+        self.assertEqual(os.path.getmtime(self.MB.SETTINGS_FILE), mtime)
+        win.rotvar.set("Off")
+        win._rotate_changed()
+        # the last page cannot be deleted
+        while len(d()["pages"]) > 1:
+            self.assertTrue(win.delete_page(0, confirm=False))
+        self.assertFalse(win.delete_page(0, confirm=False))
+
+    def test_4_close(self):
         app = self.app
         win = app.open_dashboard()
         self.pump(0.6)
