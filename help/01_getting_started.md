@@ -58,6 +58,7 @@ TCP ไม่มี CRC เพราะ TCP ตรวจความถูกต
 | Ctrl+L | เริ่ม/หยุดบันทึก log [[logging]] |
 | Ctrl+S / Ctrl+O | บันทึก / เปิด workspace [[workspace]] |
 | Ctrl+M | แผนผังบัส RS-485 (Bus map) [[bus-map]] |
+| Ctrl+D | แดชบอร์ด (Dashboard) [[dashboard]] |
 | Ctrl+T / Ctrl+W | เปิดแท็บ poll ใหม่ / ปิดแท็บ poll ที่เปิดอยู่ [[poll-tabs]] |
 | Ctrl+Tab, Ctrl+PgUp / Ctrl+PgDn | สลับแท็บ poll (ดับเบิลคลิกชื่อแท็บ = เปลี่ยนชื่อ, คลิกปุ่มกลาง = ปิด) |
 | Esc | ปิดหน้าต่างย่อยส่วนใหญ่ / ยกเลิกการแก้ไข / ล้างช่องค้นหา |

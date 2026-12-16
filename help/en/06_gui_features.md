@@ -135,6 +135,33 @@ Plots values over time. Up to 16 lines can be selected (by preset point name or 
 - **Min / Max:** fix the Y axis range (for example 0 and 5000) instead of automatic. Leave a box empty for automatic on that side. A wrong entry shows a hint and keeps the last valid value
 - **Keep:** how many samples are kept in memory (20,000 up to 250,000). A longer history uses more memory. Min, Max and Keep are saved in the workspace ([[workspace]])
 
+## Dashboard (Ctrl+D)
+<!-- id: dashboard | category: Program features | keywords: dashboard, overview, ctrl+d, widget, gauge, bar, lamp, status light, sparkline, big number, colour, color, theme, text, font, contrast, hmi -->
+Open it from **Tools > Dashboard** (Ctrl+D) or the **Dashboard** button on the toolbar. It puts values of the main window and of every device in the Devices window ([[devices]]) on one page, with big numbers that can be read from a distance - handy during commissioning or to show a customer. The dashboard **adds no polling**: it shows what mbtool already reads, so the RS-485 bus load does not change.
+
+**Widget types**
+- **Big value:** a large number with its unit
+- **Gauge:** a half-circle dial from Min to Max
+- **Bar:** a horizontal bar from Min to Max
+- **Lamp (on / off):** a status light, on when the value is not 0 or when it is ≥ "Lamp on at", with your own On / Off texts
+- **Sparkline:** a small line of the last 10 minutes with the latest value (full graph: [[trend]])
+
+**Using it**
+- **Add...** (or double-click an empty spot): choose the Source (main window or a device name), then the Point (preset point name or address). With a preset point, the unit and the Min/Max range are filled in for you
+- Click to select, double-click to edit, right-click for a menu (with Duplicate). ◀ ▶ (Ctrl+Left/Right) change the order, Delete removes
+- **Columns** sets 1 to 8 columns, a widget's **Width** lets it span several columns, **Tiles** sets the tile height, **Text size** S / M / L / XL sizes the value
+- An empty Min / Max follows the values read
+
+**Colours**
+- Every widget has 7 colours: Background, Title text, Value text, Accent / lamp on, Gauge / bar track, Lamp off and Alarm. Click the swatch or **...** to pick from the colour chooser, or type #rrggbb. The Preview follows at once
+- **Use theme** puts a ready-made set (Dark, Light, Control room, High contrast) on the widget being edited. **Apply to all** on the toolbar recolours the page and **every** widget (your own colours are replaced). **Page...** sets the page background
+- When text and background differ by less than 3:1 a "Hard to read" warning appears: **Fix contrast** turns the text black or white, whichever reads better
+- A new widget starts with the colours of the selected widget
+
+**Tile status:** the top-right corner shows **no data** (never read), **stale** (no new value for more than 10 s) or **no reply** (the latest read failed), and the number is dimmed. When an alert rule of that point is in ALARM ([[alerts]]) the tile gets a frame and the number turns the Alarm colour.
+
+The dashboard is kept in the program settings and in the workspace ([[workspace]]).
+
 ## Alerts
 <!-- id: alerts | category: Program features | keywords: alerts, alarm, notification, above, below, hysteresis, threshold, silent, stuck, acknowledge -->
 Rules per measurement point: **above**, **below**, **outside** (outside a range), **equals**, **changed**, **no data for N s** (device silent), **stuck for N s** (value frozen)

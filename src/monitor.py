@@ -126,6 +126,7 @@ def point_cell_text(pt):
 TREND_WINDOWS = {"1 min": 60, "10 min": 600, "1 h": 3600, "6 h": 21600, "24 h": 86400, "All kept": None}
 TREND_KEEP = (20000, 50000, 100000, 250000)   # samples kept per series (about 64 bytes each)
 MAX_SERIES = 16
+from dashboard import DASH_DEFAULT  # noqa: E402 - Tools > Dashboard defaults (settings and workspace)
 PALETTE = ["#1a64d6", "#d93025", "#1e8e3e", "#e37400", "#9334e6", "#00838f", "#c2185b", "#5f6368",
            "#0b3d91", "#8c1d18", "#0f5132", "#8a4b00", "#5b21b6", "#0e4f5c", "#831843", "#202124"]
 
@@ -2103,7 +2104,7 @@ def busmap_spacing(n, avail, left, right, min_sp, max_sp, fit=False):
 
 WS_VERSION = 1
 WS_EXT = ".mbw"
-WINDOW_NAMES = ("main", "trend", "alerts", "devices", "traffic", "busmap")
+WINDOW_NAMES = ("main", "trend", "alerts", "devices", "traffic", "busmap", "dashboard")
 
 
 def rel_path(path, base_dir):
@@ -2190,6 +2191,12 @@ def log_values(names, values, texts):
     return row
 
 
+def norm_dashboard(d):
+    """Tools > Dashboard settings -> (normalised dashboard, [warnings]) - see dashboard.norm_dashboard."""
+    import dashboard
+    return dashboard.norm_dashboard(d)
+
+
 def new_workspace():
     return {"version": WS_VERSION, "main": {"conn": dict(CONN_DEFAULT), "poll": {}, "preset": "", "group": "All",
                                             "connected": False},
@@ -2200,7 +2207,8 @@ def new_workspace():
             "alarms": [], "alerts": {"beep": False},
             "windows": {}, "display": {}, "log": dict(LOG_DEFAULT), "log_file": "",
             "ai": dict(AI_DEFAULT),
-            "busmap": None}  # None = the workspace has no bus map (older files): the current map stays
+            "busmap": None,  # None = the workspace has no bus map (older files): the current map stays
+            "dashboard": None}  # None = no dashboard in the file (older files): the current dashboard stays
 
 
 def _typed(src, key, default, warn, where):
@@ -2317,6 +2325,10 @@ def normalize_workspace(d, base_dir):
             warn.append(f"bus map: {err} - the current map is kept")
         else:
             ws["busmap"] = bm
+    if d.get("dashboard") is not None:
+        db, dwarn = norm_dashboard(d["dashboard"])
+        warn += dwarn
+        ws["dashboard"] = db
     return ws, warn
 
 
